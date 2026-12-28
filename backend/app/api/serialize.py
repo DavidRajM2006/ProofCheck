@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from collections import Counter
 
-from app.db.models import Analysis, Claim, ClaimAssessment
+from app.db.models import Analysis, Claim, ClaimAssessment, Source
 from app.schemas.api import (
     AnalysisOut,
     AssessmentOut,
     ClaimOut,
     DocumentOut,
+    EvidenceDocumentOut,
     EvidenceOut,
     ReportOut,
     SourceOut,
@@ -67,6 +68,10 @@ def claim_out(c: Claim) -> ClaimOut:
     )
 
 
+def evidence_document_out(s: Source) -> EvidenceDocumentOut:
+    return EvidenceDocumentOut(id=s.id, title=s.title, char_count=len(s.text), passage_count=len(s.passages))
+
+
 def analysis_out(a: Analysis, notices: list[str] | None = None) -> AnalysisOut:
     return AnalysisOut(
         id=a.id,
@@ -76,6 +81,7 @@ def analysis_out(a: Analysis, notices: list[str] | None = None) -> AnalysisOut:
         created_at=a.created_at,
         document=DocumentOut.model_validate(a.document),
         claims=[claim_out(c) for c in a.claims],
+        evidence_documents=[evidence_document_out(s) for s in a.evidence_documents],
         notices=notices or [],
     )
 
@@ -101,7 +107,12 @@ def report_out(a: Analysis) -> ReportOut:
         )
     limitations = [
         "Claims were extracted automatically and may be incomplete; review and edit them.",
-        "Evidence is limited to the indexed local corpus and any configured search provider.",
+        (
+            "Claims were checked only against the document(s) you added. A result says whether they state "
+            "the claim, not whether it is true."
+            if a.evidence_documents
+            else "Evidence is limited to the indexed local corpus and any configured search provider."
+        ),
         "Insufficient or conflicting evidence means 'unverified here', not 'false'.",
         "No numeric confidence is shown because the system is not calibrated.",
     ]

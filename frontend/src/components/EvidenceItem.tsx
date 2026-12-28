@@ -17,6 +17,7 @@ function originLabel(e: Evidence): string {
   const s = e.source;
   if (s.origin === "mock_search") return "Mock search fixture — not a live web result";
   if (s.origin === "dataset") return `Dataset: ${s.dataset_name ?? "?"}${s.dataset_split ? ` (${s.dataset_split})` : ""}`;
+  if (s.origin === "user_document") return "Document you added";
   if (s.origin === "local_corpus") return "Local evidence corpus";
   return s.origin;
 }
@@ -56,6 +57,8 @@ export function EvidenceItem({ evidence }: { evidence: Evidence }) {
             <a href={href} target="_blank" rel="noopener noreferrer nofollow">
               {href}
             </a>
+          ) : s.origin === "user_document" ? (
+            "Uploaded file"
           ) : s.is_synthetic ? (
             "No public URL (synthetic demo document)"
           ) : (

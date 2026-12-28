@@ -59,6 +59,13 @@ export interface Claim {
   latest_assessment: Assessment | null;
 }
 
+export interface EvidenceDocument {
+  id: string;
+  title: string;
+  char_count: number;
+  passage_count: number;
+}
+
 export interface Analysis {
   id: string;
   title: string | null;
@@ -67,6 +74,7 @@ export interface Analysis {
   created_at: string;
   document: { input_type: string; source_url: string | null; final_url: string | null; filename: string | null; text: string; char_count: number };
   claims: Claim[];
+  evidence_documents: EvidenceDocument[];
   notices: string[];
 }
 
@@ -94,6 +102,7 @@ export interface AppConfig {
   max_upload_bytes: number;
   max_claims: number;
   max_claim_chars: number;
+  max_evidence_documents: number;
   corpus_sources: number;
   corpus_passages: number;
 }

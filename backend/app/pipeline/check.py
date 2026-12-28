@@ -82,10 +82,14 @@ def check_claim(
     llm: LLMProvider,
     search: SearchProvider | None,
 ) -> ClaimAssessment:
-    hits = LocalBM25Retriever(db).retrieve(claim.text, settings.retrieval_candidates)
+    # If the user added documents, they are the only evidence: the question is "does my document say this?".
+    # Nothing is sent to an external search provider in that case.
+    own_documents = db.scalar(select(func.count(Source.id)).where(Source.analysis_id == claim.analysis_id)) or 0
+    scope = claim.analysis_id if own_documents else None
+    hits = LocalBM25Retriever(db, scope).retrieve(claim.text, settings.retrieval_candidates)
     methods = ["bm25_local"]
     mock_ids: set[str] = set()
-    if search is not None:
+    if search is not None and not own_documents:
         ext = _search_external(db, search, claim.text, 3)
         if ext:
             methods.append(f"search:{search.name}")
@@ -96,8 +100,15 @@ def check_claim(
     bm_max = max((h.score for h in hits if h.method == "bm25_local"), default=1.0)
     hits = [h if h.method == "bm25_local" else RetrievedPassage(h.passage_id, h.score * bm_max, h.method) for h in hits]
 
-    corpus_sources = db.scalar(select(func.count(Source.id))) or 0
+    corpus_sources = own_documents or db.scalar(select(func.count(Source.id)).where(Source.analysis_id.is_(None))) or 0
     judgement = assess_claim(claim.text, _candidates(db, hits, mock_ids), settings.retrieval_top_k, corpus_sources)
+
+    if own_documents:
+        judgement.limitations.insert(
+            0,
+            "Checked only against the document(s) you added. The result says whether they state this, "
+            "not whether it is true.",
+        )
 
     # Explanation (LLM or local). The provider sees only stored passages and cannot alter stance.
     pfe = [

@@ -27,6 +27,7 @@ A news article or a forwarded message usually mixes several claims: some accurat
 ## Highlights
 
 - **Claim by claim, never a whole-article verdict.** The report summarises claim-level results and states that it is not a verdict on the text.
+- **Bring your own document.** Add a report or an article as evidence, and claims are checked only against it, with exact quotes. It is never used for anyone else's analysis.
 - **Every assessment is grounded in stored evidence.** Each quote is checked to be a verbatim slice of a passage, and each passage a verbatim slice of a stored source. Citations that fail the check are never shown.
 - **An explicit abstention policy.** Missing or weak evidence gives *insufficient evidence*, and disagreeing sources give *conflicting evidence*. Both say "unverified here", not "false".
 - **The language model is optional and kept on a leash.** The model only extracts claims and words explanations. It never decides the stance, and it cannot invent sources, quotes, URLs or dates: outputs are validated with Pydantic, and anything citing an unretrieved passage is discarded. It runs fully offline with transparent local rules.
@@ -70,12 +71,30 @@ Input (the bundled demo text, [`data/demo/demo_article.txt`](data/demo/demo_arti
 
 > The demo corpus is **synthetic**: short documents written for the demo and labelled as such in the UI. Lake Verdan and Brindlemoor are fictional, there to show conflict and abstention.
 
+## Check claims against your own document
+
+After extracting the claims, choose **Add a document as evidence** (`.txt`, `.md` or `.html`, up to 5 files). To try it, use the fictional [`data/demo/sample_report.txt`](data/demo/sample_report.txt).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/07-add-document.png" alt="The Add a document panel with sample_report.txt added"></td>
+    <td width="50%"><img src="docs/screenshots/08-document-result.png" alt="A claim contradicted by the added document, with the exact sentence highlighted"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Only this document is used as evidence</em></td>
+    <td align="center"><em>The report says 2016, the claim says 2019</em></td>
+  </tr>
+</table>
+
+"Supported" then means that the document says so, not that it is true.
+
 ## How it works
 
 ```mermaid
 flowchart LR
     A[Text / file / URL] -->|sanitise, size limits,<br/>SSRF-safe fetch| B[Claim extraction<br/>local rules or LLM]
     B -->|Pydantic-validated,<br/>offsets into text| C[User reviews<br/>edit / delete / add]
+    U[Your own document<br/>optional] -->|used alone,<br/>private to this analysis| D
     C --> D[Retrieval<br/>BM25 over stored passages<br/>+ optional search provider]
     D --> E[Rerank + per-passage stance<br/>inspectable signals]
     E --> F[Abstention policy<br/>stance + evidence coverage]
@@ -95,20 +114,21 @@ Instead of a probability, ProofCheck reports *evidence coverage*: how many indep
 
 ## Results
 
-Evaluated on the **full FEVER dev set** (19,998 claims) in a closed-corpus setting of gold pages plus 20,000 random distractor pages. The rules were frozen before the run, but this set was already used once for error analysis, so it is no longer fully unseen.
+Evaluated on the **full FEVER dev set** (19,998 claims) in a closed-corpus setting of gold pages plus 20,000 random distractor pages. The rules and the model were frozen before the run, and the model was trained on FEVER train only. This set was already used once for error analysis, though, so it is no longer fully unseen.
 
 | Metric | First version | Now |
 |---|---|---|
+| Stance macro-F1 (3-class) | 0.442 | **0.487** |
+| Accuracy (one-class baseline: 0.333) | 0.459 | **0.506** |
+| Precision of "supported" | 0.76 | 0.77 |
+| Recall of "supported" | 0.31 | **0.42** |
+| Precision of "contradicted" | 0.49 | **0.66** |
+| Recall of "contradicted" | 0.29 | 0.25 (worse) |
+| Correct abstention on NOT ENOUGH INFO | 0.77 | **0.84** |
+| Abstention on verifiable claims | 0.61 | 0.61 |
 | Evidence sentence Recall@5 / MRR | 0.730 / 0.606 | 0.730 / 0.606 |
-| Precision of "supported" | 0.76 | **0.78** |
-| Precision of "contradicted" | 0.49 | **0.68** |
-| Recall of "contradicted" | 0.29 | 0.15 (worse) |
-| Stance macro-F1 (3-class) | 0.442 | 0.429 (worse) |
-| Accuracy (one-class baseline: 0.333) | 0.459 | 0.472 |
-| Correct abstention on NOT ENOUGH INFO | 0.77 | **0.90** |
-| Abstention on verifiable claims | 0.61 | 0.71 (worse) |
 
-The local pipeline is a **transparent, rule-based baseline**, not a state-of-the-art FEVER system. The latest rules make far fewer false "contradicted" calls, but they also miss more false claims and abstain more often. About one in three "contradicted" results is still wrong, so the UI warns about that on every contradicted claim. The error analysis and next steps are in [docs/evaluation_report.md](docs/evaluation_report.md).
+The local pipeline is a **transparent baseline**, not a state-of-the-art FEVER system. Fixed rules decide the clear cases, and a small model trained on FEVER train weighs the signals for the rest. It still misses about three in four false claims, and about one in three "contradicted" results is wrong, so the UI warns about that on every contradicted claim. The full comparison is in [docs/evaluation_report.md](docs/evaluation_report.md).
 
 ## Quick start
 
@@ -167,11 +187,11 @@ npm run dev                     # proxies /api to http://localhost:8000
 docker compose run --rm --no-deps backend python -m pytest -p no:cacheprovider
 # or locally: cd backend && pytest
 
-# frontend (8 tests) + type check + production build
+# frontend (12 tests) + type check + production build
 cd frontend && npm test && npm run typecheck && npm run build
 ```
 
-What the tests cover: claim schema validation and provider fallback (`test_claim_schema.py`); abstention, conflicting sources and stance rules (`test_stance_abstention.py`); opposites, word order, negation, figures and names (`test_stance_rules.py`); evidence provenance and citation integrity, including rejection of fabricated passages, altered quotes and LLM explanations that cite passages that were never retrieved (`test_provenance_citations.py`); SSRF and upload safety (`test_url_safety.py`); FEVER/LIAR import (`test_ingest.py`); and the full API flow with limits, rate limiting, mock-search labelling and the audit trail (`test_api.py`).
+What the tests cover: claim schema validation and provider fallback (`test_claim_schema.py`); abstention, conflicting sources and stance rules (`test_stance_abstention.py`); opposites, word order, negation, figures and names (`test_stance_rules.py`); the learned model (`test_stance_model.py`); documents added by users (`test_evidence_documents.py`); evidence provenance and citation integrity, including rejection of fabricated passages, altered quotes and LLM explanations that cite passages that were never retrieved (`test_provenance_citations.py`); SSRF and upload safety (`test_url_safety.py`); FEVER/LIAR import (`test_ingest.py`); and the full API flow with limits, rate limiting, mock-search labelling and the audit trail (`test_api.py`).
 
 ## Configuration
 
@@ -184,6 +204,7 @@ Copy `.env.example` to `.env`. Every setting is optional.
 | `SEARCH_PROVIDER` | `none` | `mock` = fixture results from `data/demo/mock_search_results.json`, labelled MOCK everywhere. No live search ships with the MVP |
 | `URL_FETCH_ENABLED` | `false` | Enables SSRF-protected URL ingestion |
 | `MAX_TEXT_CHARS`, `MAX_UPLOAD_BYTES`, `MAX_CLAIMS`, `MAX_CLAIM_CHARS` | 50k / 1 MB / 40 / 500 | Input limits |
+| `MAX_EVIDENCE_DOCUMENTS` | 5 | Documents a user can add to one analysis |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_HEAVY_PER_MINUTE` | 120 / 20 | Per-client limits; "heavy" = create analysis or run a check |
 
 The UI header always shows which providers are actually active. If no API key is configured, it says "local rules", and external search reads "not configured" unless it has been set up.
@@ -221,11 +242,12 @@ All runs so far (full numbers in [docs/evaluation_report.md](docs/evaluation_rep
 
 | Run | Claims | Retrieval | Stance macro-F1 | Notes |
 |---|---|---|---|---|
-| **FEVER shared_task_dev**, closed corpus (gold pages + 20k random distractors) | 19,998 | sentence Recall@5 0.730, MRR 0.606 | **0.429** | current rules; dev set already used once for error analysis; SUPPORTS precision 0.78, REFUTES precision 0.68; abstains on 71% of verifiable claims |
+| **FEVER shared_task_dev**, closed corpus (gold pages + 20k random distractors) | 19,998 | sentence Recall@5 0.730, MRR 0.606 | **0.487** | current version; dev set already used once for error analysis; SUPPORTS precision 0.77, REFUTES precision 0.66; abstains on 61% of verifiable claims |
+| Same, rule fixes without the model | 19,998 | same | 0.429 | SUPPORTS precision 0.78, REFUTES precision 0.68; abstains on 71% of verifiable claims |
 | Same, first version of the rules | 19,998 | same | 0.442 | held-out; SUPPORTS precision 0.76, REFUTES precision 0.49; abstains on 61% of verifiable claims |
 | Synthetic FEVER-format sample | 18 | Recall@5 1.0 | 0.933 | rules were developed alongside it, so not meaningful |
 
-The local rule-based pipeline is a transparent baseline, not a competitive FEVER system. About one in three "contradicted" results is wrong, so the UI warns about that on every contradicted claim. To reproduce the FEVER run, see [docs/datasets.md](docs/datasets.md) (download, then `scripts/fever_subset.py`, then `scripts/benchmark_fever.py`).
+The local pipeline is a transparent baseline, not a competitive FEVER system. About one in three "contradicted" results is wrong, so the UI warns about that on every contradicted claim. To reproduce the FEVER run, see [docs/datasets.md](docs/datasets.md) (download, then `scripts/fever_subset.py`, then `scripts/benchmark_fever.py`).
 
 ## Documentation
 
@@ -249,7 +271,7 @@ backend/
     ingest/         corpus, FEVER, LIAR importers
     security/       SSRF-safe URL fetch, HTML/upload sanitising, rate limiting
   alembic/          migrations
-  scripts/          seed_demo, import_data, fever_subset, benchmark_fever
+  scripts/          seed_demo, import_data, fever_subset, benchmark_fever, train_stance
   tests/
 frontend/           React + TypeScript + Vite UI, Vitest tests
 data/

@@ -49,6 +49,8 @@ python -m scripts.benchmark_fever --wiki ../data/external/fever/dev_closed_corpu
     --claims ../data/external/fever/shared_task_dev.jsonl --jobs 4 --json ../data/external/fever/results.json
 ```
 
+To retrain the stance model, download `https://fever.ai/download/fever/train.jsonl` (33 MB), build its corpus with `fever_subset.py` in the same way (`--out data/external/fever/train_closed_corpus.jsonl`), and run `scripts/train_stance.py`. Never train or tune on dev.
+
 The zip contains macOS `__MACOSX/._*` entries that are not JSON; the subset script skips them. Report the closed-corpus setting next to any numbers.
 
 ## LIAR
@@ -77,6 +79,7 @@ python -m scripts.import_data liar liar_dataset/valid.tsv --split valid
 |---|---|
 | `data/corpus/demo_corpus.jsonl` | 13 synthetic evidence documents written for the demo (CC0), including a fictional conflicting pair (Lake Verdan) |
 | `data/demo/demo_article.txt` | demo input text |
+| `data/demo/sample_report.txt` | fictional company report, to try "Add a document" |
 | `data/demo/mock_search_results.json` | fixtures for `SEARCH_PROVIDER=mock` |
 | `data/samples/fever/*.jsonl` | 6 fictional pages and 18 claims in FEVER format |
 | `data/samples/liar/liar-sample.tsv` | 6 fictional statements in LIAR format |

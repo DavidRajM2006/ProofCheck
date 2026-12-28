@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     max_claims: int = 40
     max_claim_chars: int = 500
     max_feedback_chars: int = 2_000
+    max_evidence_documents: int = 5  # documents a user can add to one analysis
 
     # --- Rate limits (per client IP, per minute) ----------------------------
     rate_limit_per_minute: int = 120
