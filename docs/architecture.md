@@ -15,7 +15,7 @@ submitted_documents ──► claim extraction (LLMProvider: local rules | Anthr
           │ + optional SearchProvider (mock): results STORED first    │
           └──────────────────────────────────────────────────────────┘
                           ▼
-            rerank + per-passage stance (rule-based, inspectable signals)
+            rerank + per-passage stance (rules + small model, inspectable signals)
                           ▼
             aggregate + abstention policy → stance, coverage, limitations
                           ▼
@@ -47,15 +47,15 @@ To swap vendors, implement `LLMProvider.extract_claims` / `LLMProvider.explain`,
 - Source metadata (title, publisher, domain, date, URL, licence, dataset/split) is rendered from the database only.
 - `claims.doc_start/doc_end` point into `submitted_documents.text`. If a model returns a span that cannot be found in the text, the offsets are left empty and the user is told.
 
-## Stance rules (local, transparent)
+## Stance (local, transparent)
 
 For each candidate passage, ProofCheck picks the best-matching sentence as the quote. Names may come from anywhere in the passage, while what is said about them must appear in the quoted sentence. Then:
 
-- **Relevance gate:** at least 45% of the claim's non-numeric terms are present, and at least half of the claim's names (capitalised terms) appear in the passage.
-- **Same-predicate gate:** at least 50% of the claim's non-name terms must be in the sentence before it can support or contradict the claim. This stops a passage about a different attribute (e.g. a completion year) from "contradicting" a height claim.
-- **Contradiction signals:** negation differs; a claimed figure is absent while the sentence states other figures; an antonym of a claim term appears (largest/smallest, northern/southern…); exactly one name is substituted.
-- **Supports:** no contradiction signal, at least 80% of all claim terms present, every claimed figure present, and every name present.
-- Anything else is "related, not conclusive" (neutral).
+1. **Signals** (`app/pipeline/signals.py`): the claim's own statement is negated on one side only ("not", "failed to"…); a figure differs and both figures describe the same thing; an antonym is said about the same thing (largest/smallest, before/after…); another name, or another nationality, stands in the same role.
+2. **Word-order check:** if the passage swaps who did what, or leaves it unclear, the passage is neutral.
+3. **Clear cases are decided by fixed rules** (`features.compare`). *Contradicts:* at least 45% of the claim's non-numeric terms, half of its names and half of what is said are present, and there is a direct signal. *Supports:* no signal, at least 80% of all terms, every name, every figure (rounded values count) and any before/after/above/below/more/less word present.
+4. **The learned model decides the rest** (`features.verdict`, weights in `stance_weights.json`). Two logistic regressions, trained on FEVER train only, add up weighted signals. The model can only add verdicts to those of the fixed rules. It can never contradict a claim without a named signal, and it can never support one that the rules block.
+5. Anything else is "related, not conclusive" (neutral).
 
 Every decision records its signals, which are stored in `claim_assessments.signals` and shown to the user as reasons.
 
@@ -70,11 +70,15 @@ Every decision records its signals, which are stored in `claim_assessments.signa
 
 Independent sources are counted by domain + title, so two passages from the same document count once. Coverage describes how much evidence there is. It is not a probability, and it does not measure source credibility.
 
+## Documents added by users
+
+`POST /api/analyses/{id}/documents` stores an uploaded file as a source with `sources.analysis_id` set. If an analysis has such documents, its claims are checked only against them, and nothing is sent to a search provider. Shared-corpus searches always exclude them. Adding or removing a document clears the earlier assessments of that analysis, because the evidence changed; the audit log keeps the event.
+
 ## Data model
 
 `analyses` 1–1 `submitted_documents`; `analyses` 1–n `claims` 1–n `claim_assessments` 1–n `assessment_evidence` n–1 `evidence_passages` n–1 `sources`. `user_feedback` references an analysis and, optionally, a claim and an assessment. `audit_events` logs creation, edits, deletions, checks, feedback, imports and rejected URLs, keyed by a hashed client identifier (raw IPs are never stored). `benchmark_claims` holds FEVER/LIAR records with their original labels.
 
-Assessments are append-only. Editing a claim makes its previous assessment stale, so it isn't shown until the claim is checked again.
+Assessments are append-only, except when a document is added or removed (see above). Editing a claim makes its previous assessment stale, so it isn't shown until the claim is checked again.
 
 ## Retrieval and pgvector
 

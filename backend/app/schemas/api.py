@@ -89,6 +89,15 @@ class ClaimOut(BaseModel):
     latest_assessment: AssessmentOut | None = None
 
 
+class EvidenceDocumentOut(BaseModel):
+    """A document the user added as evidence for one analysis."""
+
+    id: str
+    title: str
+    char_count: int
+    passage_count: int
+
+
 class DocumentOut(ORM):
     input_type: str
     source_url: str | None
@@ -106,6 +115,7 @@ class AnalysisOut(BaseModel):
     created_at: datetime
     document: DocumentOut
     claims: list[ClaimOut]
+    evidence_documents: list[EvidenceDocumentOut] = Field(default_factory=list)
     notices: list[str] = Field(default_factory=list)
 
 
@@ -143,5 +153,6 @@ class ConfigOut(BaseModel):
     max_upload_bytes: int
     max_claims: int
     max_claim_chars: int
+    max_evidence_documents: int
     corpus_sources: int
     corpus_passages: int

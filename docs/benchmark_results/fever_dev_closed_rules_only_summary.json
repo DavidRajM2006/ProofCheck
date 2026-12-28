@@ -1,0 +1,76 @@
+{
+  "setting": {
+    "claims_file": "shared_task_dev.jsonl",
+    "wiki": "dev_closed_corpus.jsonl",
+    "restrict_to_gold_pages": false,
+    "distractor_pages": 0,
+    "indexed_sentences": 119692,
+    "indexed_pages": 22787,
+    "claims_evaluated": 19998,
+    "label_distribution": {
+      "NOT ENOUGH INFO": 6666,
+      "SUPPORTS": 6666,
+      "REFUTES": 6666
+    },
+    "candidates_per_claim": 20,
+    "corpus_note": "dev_closed_corpus.jsonl built by scripts/fever_subset.py: 2,860 of 2,892 gold-evidence pages (32 not found by title) + 20,000 random distractor pages, seed 13, from the official wiki-pages.zip. restrict_to_gold_pages/distractor_pages above are 0 because the subset was pre-built.",
+    "git_commit_of_rules": "a607b81",
+    "held_out": "no: this split was already used once for error analysis, and the fixes were informed by it. No rule was changed after seeing these results"
+  },
+  "retrieval": {
+    "claims_with_gold_evidence": 13332,
+    "sentence_recall@1": 0.5099009900990099,
+    "sentence_recall@5": 0.7296729672967297,
+    "sentence_recall@10": 0.7894539453945395,
+    "full_set_recall@1": 0.46077107710771076,
+    "full_set_recall@5": 0.6746174617461747,
+    "full_set_recall@10": 0.7339483948394839,
+    "mrr": 0.6064631011862538
+  },
+  "stance": {
+    "accuracy": 0.4717971797179718,
+    "macro_f1": 0.42855689549646975,
+    "per_class": {
+      "SUPPORTS": {
+        "precision": 0.7794773741236456,
+        "recall": 0.36693669366936693,
+        "f1": 0.4989800081599347,
+        "support": 6666
+      },
+      "REFUTES": {
+        "precision": 0.6811894882434302,
+        "recall": 0.14776477647764777,
+        "f1": 0.2428500986193294,
+        "support": 6666
+      },
+      "NOT ENOUGH INFO": {
+        "precision": 0.3895160243934086,
+        "recall": 0.9006900690069007,
+        "f1": 0.543840579710145,
+        "support": 6666
+      }
+    },
+    "confusion_gold_rows_pred_cols": {
+      "SUPPORTS": {
+        "SUPPORTS": 2446,
+        "REFUTES": 179,
+        "NOT ENOUGH INFO": 4041
+      },
+      "REFUTES": {
+        "SUPPORTS": 312,
+        "REFUTES": 985,
+        "NOT ENOUGH INFO": 5369
+      },
+      "NOT ENOUGH INFO": {
+        "SUPPORTS": 380,
+        "REFUTES": 282,
+        "NOT ENOUGH INFO": 6004
+      }
+    }
+  },
+  "abstention": {
+    "correct_abstention_rate_on_nei": 0.9006900690069007,
+    "over_abstention_rate_on_verifiable": 0.7058205820582059
+  },
+  "runtime_s": 78.0
+}

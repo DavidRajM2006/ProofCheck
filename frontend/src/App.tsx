@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "./api/client";
 import { ClaimEditor } from "./components/ClaimEditor";
 import { ClaimResult } from "./components/ClaimResult";
+import { EvidenceDocuments } from "./components/EvidenceDocuments";
 import { InputPanel } from "./components/InputPanel";
 import { ReportSummary } from "./components/ReportSummary";
 import { DEMO_TEXT } from "./demo";
-import type { Analysis, AppConfig, Claim, FeedbackRating, Report } from "./types";
+import type { Analysis, AppConfig, Claim, EvidenceDocument, FeedbackRating, Report } from "./types";
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
@@ -44,6 +45,14 @@ export default function App() {
 
   const updateClaims = (fn: (claims: Claim[]) => Claim[]) => {
     setAnalysis((a) => (a ? { ...a, claims: fn(a.claims) } : a));
+    setReport(null);
+  };
+
+  // The evidence changed, so earlier results no longer apply (the API clears them too).
+  const updateDocuments = (fn: (docs: EvidenceDocument[]) => EvidenceDocument[]) => {
+    setAnalysis((a) =>
+      a ? { ...a, evidence_documents: fn(a.evidence_documents), claims: a.claims.map((c) => ({ ...c, latest_assessment: null })) } : a,
+    );
     setReport(null);
   };
 
@@ -100,6 +109,23 @@ export default function App() {
                 ))}
               </ul>
             )}
+            <EvidenceDocuments
+              documents={analysis.evidence_documents}
+              config={config}
+              busy={busy}
+              onAdd={async (file) => {
+                const d = await run("Reading the document…", () => api.addDocument(analysis.id, file));
+                if (d) updateDocuments((ds) => [...ds, d]);
+                return Boolean(d);
+              }}
+              onDelete={async (id) => {
+                const ok = await run("Removing the document…", async () => {
+                  await api.deleteDocument(analysis.id, id);
+                  return true;
+                });
+                if (ok) updateDocuments((ds) => ds.filter((x) => x.id !== id));
+              }}
+            />
             <ClaimEditor
               claims={claims}
               documentText={analysis.document.text}

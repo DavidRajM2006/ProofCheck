@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import EvidencePassage
+from app.db.models import EvidencePassage, Source
 from app.pipeline.text import content_tokens
 
 
@@ -62,23 +62,36 @@ class BM25Index:
 
 
 class LocalBM25Retriever:
-    """Caches one index per process; rebuilt when the passage count changes."""
+    """Searches the shared corpus, or only the documents of one analysis if `analysis_id` is given.
+
+    The shared index is cached per process and rebuilt when the passage count changes. A user's documents
+    are small, so their index is built for each check and never cached.
+    """
 
     method = "bm25_local"
     _lock = threading.Lock()
     _cache: dict[str, tuple[int, BM25Index]] = {}
 
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, analysis_id: str | None = None) -> None:
         self.db = db
+        self.analysis_id = analysis_id
+        self._own: BM25Index | None = None
 
     def _index(self) -> BM25Index:
+        rows_of = select(EvidencePassage.id, EvidencePassage.text).join(Source)
+        if self.analysis_id is not None:
+            if self._own is None:
+                rows = self.db.execute(rows_of.where(Source.analysis_id == self.analysis_id)).all()
+                self._own = BM25Index([(r[0], r[1]) for r in rows])
+            return self._own
+        shared = Source.analysis_id.is_(None)
         key = str(self.db.get_bind().url)
-        count = self.db.scalar(select(func.count(EvidencePassage.id))) or 0
+        count = self.db.scalar(select(func.count(EvidencePassage.id)).join(Source).where(shared)) or 0
         with self._lock:
             cached = self._cache.get(key)
             if cached and cached[0] == count:
                 return cached[1]
-            rows = self.db.execute(select(EvidencePassage.id, EvidencePassage.text)).all()
+            rows = self.db.execute(rows_of.where(shared)).all()
             idx = BM25Index([(r[0], r[1]) for r in rows])
             self._cache[key] = (count, idx)
             return idx

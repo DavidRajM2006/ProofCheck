@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.api.serialize import analysis_out, claim_out, report_out
+from app.api.serialize import analysis_out, claim_out, evidence_document_out, report_out
 from app.config import Settings
 from app.db.models import (
     Analysis,
+    AssessmentEvidence,
     AuditEvent,
     Claim,
     ClaimAssessment,
@@ -18,6 +21,7 @@ from app.db.models import (
     utcnow,
 )
 from app.db.session import get_db
+from app.ingest.corpus import SourceInput, store_source
 from app.pipeline.check import check_claim
 from app.pipeline.extract import extract_claims
 from app.pipeline.text import normalize_ws, sha256_text
@@ -30,6 +34,7 @@ from app.schemas.api import (
     ClaimUpdate,
     ConfigOut,
     CreateAnalysisRequest,
+    EvidenceDocumentOut,
     FeedbackIn,
     ReportOut,
     SourceOut,
@@ -108,8 +113,12 @@ def config(
         max_upload_bytes=settings.max_upload_bytes,
         max_claims=settings.max_claims,
         max_claim_chars=settings.max_claim_chars,
-        corpus_sources=db.scalar(select(func.count(Source.id))) or 0,
-        corpus_passages=db.scalar(select(func.count(EvidencePassage.id))) or 0,
+        max_evidence_documents=settings.max_evidence_documents,
+        # The shared corpus only: documents added by users are private to their analysis.
+        corpus_sources=db.scalar(select(func.count(Source.id)).where(Source.analysis_id.is_(None))) or 0,
+        corpus_passages=db.scalar(
+            select(func.count(EvidencePassage.id)).join(Source).where(Source.analysis_id.is_(None))
+        ) or 0,
     )
 
 
@@ -217,6 +226,72 @@ async def upload_analysis(
 @router.get("/analyses/{analysis_id}", response_model=AnalysisOut)
 def get_analysis(analysis_id: str, db: Session = Depends(get_db), _: str = Depends(rate_limited)) -> AnalysisOut:
     return analysis_out(_get_analysis(db, analysis_id))
+
+
+def _clear_assessments(db: Session, analysis: Analysis) -> None:
+    """The evidence changed, so earlier results no longer describe it. The audit log keeps the event."""
+    ids = select(ClaimAssessment.id).join(Claim).where(Claim.analysis_id == analysis.id)
+    db.execute(delete(AssessmentEvidence).where(AssessmentEvidence.assessment_id.in_(ids)))
+    for c in analysis.claims:
+        c.assessments.clear()
+    analysis.status = "draft"
+    db.flush()
+
+
+@router.post("/analyses/{analysis_id}/documents", response_model=EvidenceDocumentOut, status_code=201)
+async def add_evidence_document(
+    analysis_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(settings_dep),
+    actor: str = Depends(heavy_rate_limited),
+) -> EvidenceDocumentOut:
+    """Add a document as evidence. Only this analysis can use it, and then uses nothing else."""
+    a = _get_analysis(db, analysis_id)
+    data = await file.read(settings.max_upload_bytes + 1)
+    try:
+        text = parse_upload(file.filename or "", data, settings.max_upload_bytes)
+    except UploadError as e:
+        raise HTTPException(413 if "exceeds" in str(e) else 415, str(e)) from e
+    if not text:
+        raise HTTPException(422, "the document contains no text")
+    if len(text) > settings.max_text_chars:
+        raise HTTPException(413, f"document exceeds {settings.max_text_chars} characters")
+    if len(a.evidence_documents) >= settings.max_evidence_documents:
+        raise HTTPException(422, f"an analysis can have at most {settings.max_evidence_documents} documents")
+    name = normalize_ws(clean_text(PurePosixPath((file.filename or "").replace("\\", "/")).name))[:200]
+    src, created = store_source(
+        db,
+        SourceInput(
+            origin="user_document",
+            title=name or "Your document",
+            text=text,
+            licence="provided by the user",
+            provenance_note="Uploaded by the user as evidence for this analysis. Not verified by ProofCheck.",
+            analysis_id=a.id,
+        ),
+    )
+    if not created:
+        raise HTTPException(409, "this document was already added")
+    _clear_assessments(db, a)
+    audit(db, "evidence_document_added", actor, a.id, source_id=src.id, chars=len(text))
+    db.commit()
+    db.refresh(src)
+    return evidence_document_out(src)
+
+
+@router.delete("/analyses/{analysis_id}/documents/{source_id}", status_code=204)
+def delete_evidence_document(
+    analysis_id: str, source_id: str, db: Session = Depends(get_db), actor: str = Depends(rate_limited)
+) -> None:
+    a = _get_analysis(db, analysis_id)
+    src = db.get(Source, source_id)
+    if src is None or src.analysis_id != a.id:
+        raise HTTPException(404, "document not found")
+    _clear_assessments(db, a)
+    audit(db, "evidence_document_deleted", actor, a.id, source_id=src.id)
+    db.delete(src)
+    db.commit()
 
 
 @router.post("/analyses/{analysis_id}/claims", response_model=ClaimOut, status_code=201)

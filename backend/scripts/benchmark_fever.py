@@ -20,7 +20,9 @@ Usage (from backend/):
 from __future__ import annotations
 
 import argparse
+import gc
 import json
+import multiprocessing
 import random
 import sys
 import time
@@ -93,6 +95,50 @@ def f1_scores(gold: list[str], pred: list[str]) -> dict:
     return {"per_class": per, "macro_f1": macro}
 
 
+# Shared with worker processes by fork (read-only after it is set).
+_STATE: dict = {}
+
+
+def _evaluate_claim(c: dict) -> dict:
+    """Retrieve and judge one claim. Independent of every other claim, so it can run in any process."""
+    sents, ks = _STATE["sents"], _STATE["ks"]
+    ranked = _STATE["index"].search(c["claim"], _STATE["max_k"])
+    keys = [k for k, _ in ranked]
+    gsets = gold_evidence(c.get("evidence"))
+    retrieval = None
+    if c["label"] != "NOT ENOUGH INFO" and gsets:
+        gold_keys = {f"{p}::{s}" for g in gsets for p, s in g}
+        first = next((i for i, k in enumerate(keys) if k in gold_keys), None)
+        retrieval = {
+            "rr": 1.0 / (first + 1) if first is not None else 0.0,
+            "any": {k: bool(set(keys[:k]) & gold_keys) for k in ks},
+            "full": {k: any({f"{p}::{s}" for p, s in g} <= set(keys[:k]) for g in gsets) for k in ks},
+        }
+    cands = [
+        PassageCandidate(
+            passage_id=key, source_id=sents[key][0], source_key=sents[key][0], text=sents[key][1],
+            retrieval_score=score, retrieval_method="bm25_local", has_date=False,
+            title=decode_title(sents[key][0]),
+        )
+        for key, score in ranked[: _STATE["candidates"]]
+    ]
+    j = assess_claim(c["claim"], cands, top_k=5, corpus_sources=_STATE["pages"])
+    pred = j.stance if j.stance in ("SUPPORTS", "REFUTES") else "NOT ENOUGH INFO"
+    row = {"id": c.get("id"), "claim": c["claim"], "gold": c["label"], "pred": pred, "proofcheck_stance": j.stance, "coverage": j.coverage}
+    return {"retrieval": retrieval, "row": row}
+
+
+def _evaluate(claims: list[dict], jobs: int) -> list[dict]:
+    """Results in claim order. More jobs only changes speed, never the numbers."""
+    if jobs <= 1:
+        return [_evaluate_claim(c) for c in claims]
+    if "fork" not in multiprocessing.get_all_start_methods():
+        raise SystemExit("--jobs > 1 needs an OS with fork (Linux, macOS or the Docker image); use --jobs 1 here")
+    gc.freeze()  # keep the shared index out of the children's garbage collector
+    with multiprocessing.get_context("fork").Pool(jobs) as pool:
+        return pool.map(_evaluate_claim, claims, chunksize=50)
+
+
 def run(args: argparse.Namespace) -> dict:
     t0 = time.time()
     claims = load_claims(args.claims, args.limit)
@@ -104,42 +150,18 @@ def run(args: argparse.Namespace) -> dict:
     ks = sorted({int(k) for k in args.k.split(",")})
     max_k = max(ks + [args.candidates])
 
-    hits_any = Counter()
-    hits_full = Counter()
-    rr_total = 0.0
-    n_ret = 0
-    gold_labels, pred_labels = [], []
-    rows = []
-    for c in claims:
-        label = c.get("label")
-        if label not in LABELS:
-            continue
-        ranked = index.search(c["claim"], max_k)
-        keys = [k for k, _ in ranked]
-        gsets = gold_evidence(c.get("evidence"))
-        if label != "NOT ENOUGH INFO" and gsets:
-            n_ret += 1
-            gold_keys = {f"{p}::{s}" for g in gsets for p, s in g}
-            first = next((i for i, k in enumerate(keys) if k in gold_keys), None)
-            rr_total += 1.0 / (first + 1) if first is not None else 0.0
-            for k in ks:
-                top = set(keys[:k])
-                hits_any[k] += bool(top & gold_keys)
-                hits_full[k] += any({f"{p}::{s}" for p, s in g} <= top for g in gsets)
+    pages = len({v[0] for v in sents.values()})
+    _STATE.update(sents=sents, index=index, ks=ks, max_k=max_k, candidates=args.candidates, pages=pages)
+    results = _evaluate([c for c in claims if c.get("label") in LABELS], args.jobs)
 
-        cands = [
-            PassageCandidate(
-                passage_id=key, source_id=sents[key][0], source_key=sents[key][0], text=sents[key][1],
-                retrieval_score=score, retrieval_method="bm25_local", has_date=False,
-                title=decode_title(sents[key][0]),
-            )
-            for key, score in ranked[: args.candidates]
-        ]
-        j = assess_claim(c["claim"], cands, top_k=5, corpus_sources=len({v[0] for v in sents.values()}))
-        pred = j.stance if j.stance in ("SUPPORTS", "REFUTES") else "NOT ENOUGH INFO"
-        gold_labels.append(label)
-        pred_labels.append(pred)
-        rows.append({"id": c.get("id"), "claim": c["claim"], "gold": label, "pred": pred, "proofcheck_stance": j.stance, "coverage": j.coverage})
+    rows = [r["row"] for r in results]
+    gold_labels = [r["gold"] for r in rows]
+    pred_labels = [r["pred"] for r in rows]
+    retrieved = [r["retrieval"] for r in results if r["retrieval"] is not None]
+    n_ret = len(retrieved)
+    rr_total = sum(r["rr"] for r in retrieved)
+    hits_any = {k: sum(r["any"][k] for r in retrieved) for k in ks}
+    hits_full = {k: sum(r["full"][k] for r in retrieved) for k in ks}
 
     n = len(gold_labels)
     nei = [p for g, p in zip(gold_labels, pred_labels) if g == "NOT ENOUGH INFO"]
@@ -153,7 +175,7 @@ def run(args: argparse.Namespace) -> dict:
             "restrict_to_gold_pages": args.restrict_to_gold_pages,
             "distractor_pages": args.distractor_pages,
             "indexed_sentences": len(sents),
-            "indexed_pages": len({v[0] for v in sents.values()}),
+            "indexed_pages": pages,
             "claims_evaluated": n,
             "label_distribution": dict(Counter(gold_labels)),
             "candidates_per_claim": args.candidates,
@@ -210,6 +232,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--restrict-to-gold-pages", action="store_true")
     ap.add_argument("--distractor-pages", type=int, default=0)
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--jobs", type=int, default=1, help="worker processes; does not change the numbers")
     ap.add_argument("--title", default="FEVER benchmark results")
     ap.add_argument("--out", type=Path, default=None, help="write a Markdown report here")
     ap.add_argument("--json", type=Path, default=None, help="write raw JSON results here")

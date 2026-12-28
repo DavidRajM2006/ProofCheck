@@ -32,6 +32,7 @@ class SourceInput:
     provenance_note: str | None = None
     search_provider: str | None = None
     is_synthetic: bool = False
+    analysis_id: str | None = None  # set for a user's own document; see Source.analysis_id
     # Optional pre-defined passage boundaries (e.g. FEVER sentence lines) as (start, end) offsets.
     passage_spans: list[tuple[int, int]] | None = field(default=None)
     # Optional explicit passage indices (e.g. FEVER sentence ids), parallel to passage_spans.
@@ -56,19 +57,22 @@ def chunk_passages(text: str, max_chars: int = MAX_PASSAGE_CHARS) -> list[tuple[
     return spans
 
 
-def source_fingerprint(text: str, url: str | None, record_id: str | None) -> str:
-    return sha256_text(f"{url or ''}\n{record_id or ''}\n{text}")
+def source_fingerprint(text: str, url: str | None, record_id: str | None, analysis_id: str | None = None) -> str:
+    # The analysis is part of the fingerprint, so the same file in two analyses is stored twice, never shared.
+    scope = f"analysis:{analysis_id}\n" if analysis_id else ""
+    return sha256_text(f"{scope}{url or ''}\n{record_id or ''}\n{text}")
 
 
 def store_source(db: Session, inp: SourceInput) -> tuple[Source, bool]:
     """Insert a source and its passages. Returns (source, created). Idempotent by fingerprint."""
-    fp = source_fingerprint(inp.text, inp.url, inp.dataset_record_id)
+    fp = source_fingerprint(inp.text, inp.url, inp.dataset_record_id, inp.analysis_id)
     existing = db.scalar(select(Source).where(Source.sha256 == fp))
     if existing:
         return existing, False
     domain = inp.domain or (urlparse(inp.url).hostname if inp.url else None)
     src = Source(
         origin=inp.origin,
+        analysis_id=inp.analysis_id,
         title=inp.title,
         publisher=inp.publisher,
         domain=domain,

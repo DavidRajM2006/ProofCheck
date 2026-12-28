@@ -79,6 +79,9 @@ a { color: var(--accent); word-break: break-all; }
 .claim-list { padding-left: 1.4rem; }
 .claim-row { padding: .5rem 0; border-bottom: 1px solid var(--border); }
 .claim-text { margin: 0; font-weight: 500; }
+.document-list { list-style: none; padding: 0; margin: .5rem 0; }
+.document-list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+.document-list strong { overflow-wrap: anywhere; }
 .add-claim { margin-top: 1rem; }
 
 .summary-table { border-collapse: collapse; margin: .5rem 0; min-width: 18rem; }

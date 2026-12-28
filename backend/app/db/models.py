@@ -56,6 +56,9 @@ class Analysis(Base):
     claims: Mapped[list[Claim]] = relationship(
         back_populates="analysis", cascade="all, delete-orphan", order_by="Claim.position"
     )
+    evidence_documents: Mapped[list[Source]] = relationship(
+        cascade="all, delete-orphan", order_by="Source.created_at"
+    )
 
 
 class SubmittedDocument(Base):
@@ -107,7 +110,9 @@ class Source(Base):
     __tablename__ = "sources"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
-    origin: Mapped[str] = mapped_column(String(30))  # local_corpus | dataset | mock_search
+    origin: Mapped[str] = mapped_column(String(30))  # local_corpus | dataset | mock_search | user_document
+    # Set for documents a user added as evidence: only that analysis may use them. NULL = shared corpus.
+    analysis_id: Mapped[str | None] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(Text)
     publisher: Mapped[str | None] = mapped_column(String(300))
     domain: Mapped[str | None] = mapped_column(String(300))
