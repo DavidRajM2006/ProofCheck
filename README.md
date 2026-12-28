@@ -1,42 +1,140 @@
-# ProofCheck (MVP)
+<div align="center">
 
-ProofCheck takes a piece of text and checks each factual claim in it against evidence it can retrieve. It never labels a whole article "true" or "fake". For each claim it shows:
+# ProofCheck
 
-- the exact passages it found, with the source's title, publisher/domain, date (if known), link (if one exists) and provenance;
-- a stance: **SUPPORTS**, **REFUTES**, **MIXED** (sources conflict) or **INSUFFICIENT** (unverified here);
-- the **evidence coverage** (none / weak / limited / moderate / strong) and the limitations of the assessment.
+**Claim-level fact verification with inspectable evidence, and the honesty to say "not enough evidence".**
 
-It abstains (MIXED or INSUFFICIENT) whenever evidence is missing, weak or conflicting. It shows no numeric confidence, because the system is not calibrated.
+[![CI](https://github.com/DavidRajM2006/ProofCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/DavidRajM2006/ProofCheck/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript-61DAFB?logo=react&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 
-> ProofCheck is an evidence-assessment aid, not a definitive fact-check. It does not detect all misinformation. It knows only the sources it has indexed, plus a search provider if one is configured.
+</div>
 
-## Quick start (Docker, no credentials, no downloads)
+---
+
+A news article or a forwarded message usually mixes several claims: some accurate, some wrong, some unverifiable. Labelling the whole text "fake" or "real" hides that.
+
+**ProofCheck** splits text into atomic factual claims and retrieves evidence for each one. For every claim it shows the **exact quoted passages and their sources**, and gives an assessment of *supported*, *contradicted*, *conflicting* or *insufficient evidence*. When the evidence is missing, weak or conflicting, it abstains instead of guessing. It shows no made-up confidence percentage.
+
+<p align="center">
+  <img src="docs/screenshots/04-conflicting-evidence.png" width="720" alt="A claim card showing two sources that disagree, each with the exact quoted passage, source, date and provenance">
+  <br><em>Two sources disagree about a lake's depth. ProofCheck shows both passages and draws no conclusion.</em>
+</p>
+
+## Highlights
+
+- **Claim by claim, never a whole-article verdict.** The report summarises claim-level results and states that it is not a verdict on the text.
+- **Every assessment is grounded in stored evidence.** Each quote is checked to be a verbatim slice of a passage, and each passage a verbatim slice of a stored source. Citations that fail the check are never shown.
+- **An explicit abstention policy.** Missing or weak evidence gives *insufficient evidence*, and disagreeing sources give *conflicting evidence*. Both say "unverified here", not "false".
+- **The language model is optional and kept on a leash.** The model only extracts claims and words explanations. It never decides the stance, and it cannot invent sources, quotes, URLs or dates: outputs are validated with Pydantic, and anything citing an unretrieved passage is discarded. It runs fully offline with transparent local rules.
+- **Swappable providers.** `LLMProvider` and `SearchProvider` interfaces let you change vendors without touching application logic. A mock search provider is included and clearly labelled MOCK.
+- **Measured, not claimed.** The FEVER dev benchmark ran on all 19,998 claims, with an error analysis.
+- **Security basics.** Rate limits, input limits, HTML and upload sanitising, SSRF-protected URL ingestion, and an audit trail.
+
+## Example
+
+Input (the bundled demo text, [`data/demo/demo_article.txt`](data/demo/demo_article.txt)):
+
+> The Eiffel Tower in Paris was completed in 1889, and it is about 330 metres tall. Many visitors say it is the most beautiful monument in Europe. The Great Wall of China is visible to the naked eye from the Moon. Mount Everest is the highest mountain above sea level. Lake Verdan has a maximum depth of 112 metres. The Apollo 11 mission landed the first humans on the Moon in 1972. Mars has two small moons. The city of Brindlemoor opened a new public library in 2019. Should we trust everything we read online?
+
+**Step 1: extract claims.** ProofCheck finds 8 checkable claims. It splits the compound first sentence and resolves "it" to "The Eiffel Tower in Paris". It skips the opinion ("most beautiful") and the question. Each claim records where it came from in the text, and the user can edit, delete or add claims before checking.
+
+<p align="center"><img src="docs/screenshots/02-claims.png" width="720" alt="Editable list of extracted claims, each showing the span of the original text it came from"></p>
+
+**Step 2: check against evidence.** The actual output for the demo corpus:
+
+| Claim | Assessment | Why |
+|---|---|---|
+| The Eiffel Tower in Paris was completed in 1889. | ✓ Supported (2 independent sources) | Both passages state the same year |
+| The Eiffel Tower in Paris is about 330 metres tall. | ✓ Supported (1 source) | Passage states the height |
+| The Great Wall of China is visible to the naked eye from the Moon. | ✕ Contradicted | Passage: "…is **not** visible to the naked eye from the Moon" |
+| Mount Everest is the highest mountain above sea level. | ✓ Supported | |
+| Lake Verdan has a maximum depth of 112 metres. | ⇄ Conflicting | A 1998 survey says 112 m, a 2021 survey says 87 m |
+| The Apollo 11 mission landed the first humans on the Moon in 1972. | ✕ Contradicted | Figure differs: passage says 20 July 1969 |
+| Mars has two small moons. | ✓ Supported | |
+| The city of Brindlemoor opened a new public library in 2019. | ? Insufficient evidence | Nothing relevant indexed, so unverified here, *not* false |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/03-report.png" alt="Report summary counting claims per assessment"></td>
+    <td width="50%"><img src="docs/screenshots/05-contradicted.png" alt="A contradicted claim with the passage showing the correct year and a warning"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Report: counts per assessment, no whole-text verdict</em></td>
+    <td align="center"><em>Contradicted: the differing figure is named</em></td>
+  </tr>
+</table>
+
+> The demo corpus is **synthetic**: short documents written for the demo and labelled as such in the UI. Lake Verdan and Brindlemoor are fictional, there to show conflict and abstention.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Text / file / URL] -->|sanitise, size limits,<br/>SSRF-safe fetch| B[Claim extraction<br/>local rules or LLM]
+    B -->|Pydantic-validated,<br/>offsets into text| C[User reviews<br/>edit / delete / add]
+    C --> D[Retrieval<br/>BM25 over stored passages<br/>+ optional search provider]
+    D --> E[Rerank + per-passage stance<br/>inspectable signals]
+    E --> F[Abstention policy<br/>stance + evidence coverage]
+    F --> G[Explanation<br/>+ citation validation]
+    G --> H[(Postgres:<br/>assessments, verbatim quotes,<br/>provenance, audit)]
+    H --> I[Claim-by-claim report]
+```
+
+| Situation | Result |
+|---|---|
+| No relevant passage | **Insufficient evidence**, coverage *none* |
+| Related passages, none conclusive | **Insufficient evidence**, coverage *weak* |
+| Sources support *and* contradict | **Conflicting evidence**: no conclusion |
+| Only support / only contradiction | **Supported** / **Contradicted**, coverage *limited* (1 source), *moderate* (2) or *strong* (3+) |
+
+Instead of a probability, ProofCheck reports *evidence coverage*: how many independent sources address the claim. Details are in [docs/architecture.md](docs/architecture.md).
+
+## Results
+
+Evaluated on the **full FEVER dev set** (19,998 claims, held-out: the rules were frozen before the run) in a closed-corpus setting of gold pages plus 20,000 random distractor pages:
+
+| Metric | Value |
+|---|---|
+| Evidence sentence Recall@5 / MRR | 0.730 / 0.606 |
+| Stance macro-F1 (3-class) | **0.442** (majority baseline: 0.333 accuracy) |
+| Precision of "supported" | 0.76 |
+| Precision of "contradicted" | 0.49 |
+| Correct abstention on NOT ENOUGH INFO | 0.77 |
+
+The local pipeline is a **transparent, rule-based baseline**, not a state-of-the-art FEVER system. Its "supported" results are fairly reliable. Its "contradicted" results are wrong about half the time, so the UI warns about that on every contradicted claim. The error analysis and next steps are in [docs/evaluation_report.md](docs/evaluation_report.md).
+
+## Quick start
+
+Requirements: Docker Desktop. No API keys, no downloads.
 
 ```bash
+git clone https://github.com/DavidRajM2006/ProofCheck.git
+cd ProofCheck
 docker compose up --build
 ```
 
-- UI: http://localhost:5173
-- API: http://localhost:8000 (OpenAPI docs at http://localhost:8000/docs)
+Open **http://localhost:5173**, then click **Load demo text** → **Extract claims** → **Check claims against evidence**. The API docs are at http://localhost:8000/docs.
 
-On startup the backend runs the Alembic migrations against Postgres and loads the synthetic demo corpus (13 sources). In the UI, click **Load demo text** → **Extract claims** → **Check claims against evidence**. You should get these results:
+Everything runs as one Compose project named `proofcheck`, with three containers (`db`, `backend`, `frontend`), one network and one volume. It uses no bind mounts: code and sample data are copied into the images, so rebuild with `docker compose up --build` after changes. Stop with `docker compose down`; add `-v` to delete the database volume.
 
-| Claim (from `data/demo/demo_article.txt`) | Result |
+## Tech stack
+
+| Layer | Technology |
 |---|---|
-| The Eiffel Tower in Paris was completed in 1889. | SUPPORTS (moderate: 2 sources) |
-| The Eiffel Tower in Paris is about 330 metres tall. | SUPPORTS (limited: 1 source) |
-| The Great Wall of China is visible to the naked eye from the Moon. | REFUTES |
-| Mount Everest is the highest mountain above sea level. | SUPPORTS |
-| Lake Verdan has a maximum depth of 112 metres. | MIXED (two fictional surveys disagree) |
-| The Apollo 11 mission landed the first humans on the Moon in 1972. | REFUTES (figure differs: 1969) |
-| Mars has two small moons. | SUPPORTS |
-| The city of Brindlemoor opened a new public library in 2019. | INSUFFICIENT (no evidence) |
+| Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic |
+| Database | PostgreSQL 16 (SQLite for tests) |
+| Retrieval | Pure-Python BM25; provider interface for external search |
+| Optional LLM | Anthropic Claude via structured outputs (`claude-opus-5-5`) |
+| Frontend | React 19, TypeScript, Vite, Vitest + Testing Library |
+| Ops | Docker Compose, GitHub Actions CI |
 
-The opinion sentence ("most beautiful monument") and the question are skipped, because they are not checkable claims.
+## Limitations
 
-Everything runs as one Compose project named `proofcheck` (containers `proofcheck-db-1`, `proofcheck-backend-1`, `proofcheck-frontend-1`, one network and one volume). It uses no bind mounts, because they can hang on some Docker Desktop drive setups. Code and sample data are copied into the images, so rebuild with `docker compose up --build` after changes. Downloaded datasets in `data/external/` are excluded from the images.
-
-Stop with `docker compose down`; add `-v` to also delete the database volume.
+ProofCheck is an evidence-assessment aid, **not a definitive fact-check**. It doesn't detect all misinformation, and it only knows the sources it has indexed. Matching is lexical, so paraphrases are missed and context or implication is not understood. Source credibility is not scored, and the demo corpus is synthetic. The full list is in [docs/limitations.md](docs/limitations.md).
 
 ## Running without Docker
 
@@ -107,6 +205,8 @@ Benchmark labels are stored in `benchmark_claims` and are never used as truth fo
 
 ## Benchmark
 
+Run on the bundled sample:
+
 ```bash
 python -m scripts.benchmark_fever \
   --wiki ../data/samples/fever/wiki-pages-sample.jsonl \
@@ -114,7 +214,7 @@ python -m scripts.benchmark_fever \
   --out ../docs/benchmark_results/fever_sample.md
 ```
 
-Results produced so far (full numbers in [docs/evaluation_report.md](docs/evaluation_report.md)):
+All runs so far (full numbers in [docs/evaluation_report.md](docs/evaluation_report.md)):
 
 | Run | Claims | Retrieval | Stance macro-F1 | Notes |
 |---|---|---|---|---|
@@ -145,7 +245,7 @@ backend/
     ingest/         corpus, FEVER, LIAR importers
     security/       SSRF-safe URL fetch, HTML/upload sanitising, rate limiting
   alembic/          migrations
-  scripts/          seed_demo, import_data, benchmark_fever
+  scripts/          seed_demo, import_data, fever_subset, benchmark_fever
   tests/
 frontend/           React + TypeScript + Vite UI, Vitest tests
 data/
@@ -155,3 +255,7 @@ data/
 docs/
 docker-compose.yml
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 David Raj. The bundled demo corpus and samples are CC0. FEVER and LIAR are not redistributed; see [docs/datasets.md](docs/datasets.md) for their terms.
