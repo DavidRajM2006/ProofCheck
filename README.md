@@ -31,7 +31,7 @@ A news article or a forwarded message usually mixes several claims: some accurat
 - **An explicit abstention policy.** Missing or weak evidence gives *insufficient evidence*, and disagreeing sources give *conflicting evidence*. Both say "unverified here", not "false".
 - **The language model is optional and kept on a leash.** The model only extracts claims and words explanations. It never decides the stance, and it cannot invent sources, quotes, URLs or dates: outputs are validated with Pydantic, and anything citing an unretrieved passage is discarded. It runs fully offline with transparent local rules.
 - **Swappable providers.** `LLMProvider` and `SearchProvider` interfaces let you change vendors without touching application logic. A mock search provider is included and clearly labelled MOCK.
-- **Measured, not claimed.** The FEVER dev benchmark ran on all 19,998 claims, with an error analysis.
+- **Measured, not claimed.** The FEVER dev benchmark ran on all 19,998 claims, with an error analysis and a before/after comparison.
 - **Security basics.** Rate limits, input limits, HTML and upload sanitising, SSRF-protected URL ingestion, and an audit trail.
 
 ## Example
@@ -95,17 +95,20 @@ Instead of a probability, ProofCheck reports *evidence coverage*: how many indep
 
 ## Results
 
-Evaluated on the **full FEVER dev set** (19,998 claims, held-out: the rules were frozen before the run) in a closed-corpus setting of gold pages plus 20,000 random distractor pages:
+Evaluated on the **full FEVER dev set** (19,998 claims) in a closed-corpus setting of gold pages plus 20,000 random distractor pages. The rules were frozen before the run, but this set was already used once for error analysis, so it is no longer fully unseen.
 
-| Metric | Value |
-|---|---|
-| Evidence sentence Recall@5 / MRR | 0.730 / 0.606 |
-| Stance macro-F1 (3-class) | **0.442** (majority baseline: 0.333 accuracy) |
-| Precision of "supported" | 0.76 |
-| Precision of "contradicted" | 0.49 |
-| Correct abstention on NOT ENOUGH INFO | 0.77 |
+| Metric | First version | Now |
+|---|---|---|
+| Evidence sentence Recall@5 / MRR | 0.730 / 0.606 | 0.730 / 0.606 |
+| Precision of "supported" | 0.76 | **0.78** |
+| Precision of "contradicted" | 0.49 | **0.68** |
+| Recall of "contradicted" | 0.29 | 0.15 (worse) |
+| Stance macro-F1 (3-class) | 0.442 | 0.429 (worse) |
+| Accuracy (one-class baseline: 0.333) | 0.459 | 0.472 |
+| Correct abstention on NOT ENOUGH INFO | 0.77 | **0.90** |
+| Abstention on verifiable claims | 0.61 | 0.71 (worse) |
 
-The local pipeline is a **transparent, rule-based baseline**, not a state-of-the-art FEVER system. Its "supported" results are fairly reliable. Its "contradicted" results are wrong about half the time, so the UI warns about that on every contradicted claim. The error analysis and next steps are in [docs/evaluation_report.md](docs/evaluation_report.md).
+The local pipeline is a **transparent, rule-based baseline**, not a state-of-the-art FEVER system. The latest rules make far fewer false "contradicted" calls, but they also miss more false claims and abstain more often. About one in three "contradicted" results is still wrong, so the UI warns about that on every contradicted claim. The error analysis and next steps are in [docs/evaluation_report.md](docs/evaluation_report.md).
 
 ## Quick start
 
@@ -168,7 +171,7 @@ docker compose run --rm --no-deps backend python -m pytest -p no:cacheprovider
 cd frontend && npm test && npm run typecheck && npm run build
 ```
 
-What the tests cover: claim schema validation and provider fallback (`test_claim_schema.py`); abstention, conflicting sources and stance rules (`test_stance_abstention.py`); evidence provenance and citation integrity, including rejection of fabricated passages, altered quotes and LLM explanations that cite passages that were never retrieved (`test_provenance_citations.py`); SSRF and upload safety (`test_url_safety.py`); FEVER/LIAR import (`test_ingest.py`); and the full API flow with limits, rate limiting, mock-search labelling and the audit trail (`test_api.py`).
+What the tests cover: claim schema validation and provider fallback (`test_claim_schema.py`); abstention, conflicting sources and stance rules (`test_stance_abstention.py`); opposites, word order, negation, figures and names (`test_stance_rules.py`); evidence provenance and citation integrity, including rejection of fabricated passages, altered quotes and LLM explanations that cite passages that were never retrieved (`test_provenance_citations.py`); SSRF and upload safety (`test_url_safety.py`); FEVER/LIAR import (`test_ingest.py`); and the full API flow with limits, rate limiting, mock-search labelling and the audit trail (`test_api.py`).
 
 ## Configuration
 
@@ -218,10 +221,11 @@ All runs so far (full numbers in [docs/evaluation_report.md](docs/evaluation_rep
 
 | Run | Claims | Retrieval | Stance macro-F1 | Notes |
 |---|---|---|---|---|
-| **FEVER shared_task_dev**, closed corpus (gold pages + 20k random distractors) | 19,998 | sentence Recall@5 0.730, MRR 0.606 | **0.442** | held-out; SUPPORTS precision 0.76, REFUTES precision 0.49; abstains on 61% of verifiable claims |
+| **FEVER shared_task_dev**, closed corpus (gold pages + 20k random distractors) | 19,998 | sentence Recall@5 0.730, MRR 0.606 | **0.429** | current rules; dev set already used once for error analysis; SUPPORTS precision 0.78, REFUTES precision 0.68; abstains on 71% of verifiable claims |
+| Same, first version of the rules | 19,998 | same | 0.442 | held-out; SUPPORTS precision 0.76, REFUTES precision 0.49; abstains on 61% of verifiable claims |
 | Synthetic FEVER-format sample | 18 | Recall@5 1.0 | 0.933 | rules were developed alongside it, so not meaningful |
 
-The local rule-based pipeline is a transparent baseline, not a competitive FEVER system. Its "supported" results are fairly precise, but its "contradicted" results are wrong about half the time, so the UI warns about that on every contradicted claim. To reproduce the FEVER run, see [docs/datasets.md](docs/datasets.md) (download, then `scripts/fever_subset.py`, then `scripts/benchmark_fever.py`).
+The local rule-based pipeline is a transparent baseline, not a competitive FEVER system. About one in three "contradicted" results is wrong, so the UI warns about that on every contradicted claim. To reproduce the FEVER run, see [docs/datasets.md](docs/datasets.md) (download, then `scripts/fever_subset.py`, then `scripts/benchmark_fever.py`).
 
 ## Documentation
 

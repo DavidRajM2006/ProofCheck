@@ -201,8 +201,8 @@ def assess_claim(claim: str, candidates: list[PassageCandidate], top_k: int, cor
         limitations.append("Publication date is unknown for some sources; evidence may be outdated.")
     if stance == "REFUTES":
         limitations.append(
-            "Automatic contradiction detection is error-prone (on the FEVER dev benchmark about half of "
-            "'contradicted' results were wrong); read the passage before relying on it."
+            "Automatic contradiction detection is error-prone (on the FEVER dev benchmark about one in three "
+            "'contradicted' results was wrong); read the passage before relying on it."
         )
     if stance == "MIXED":
         limitations.append("Sources disagree; ProofCheck does not decide which source is right.")

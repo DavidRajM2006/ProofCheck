@@ -10,9 +10,11 @@
 ## Method limitations (local pipeline)
 
 - **Lexical matching.** BM25 and term-overlap rules miss paraphrases and synonyms ("finished" vs "completed"), and they don't understand implication, sarcasm, hedging, time ("currently", "last year") or missing context.
-- **Contradiction detection is narrow.** It covers negation, figures, a fixed antonym list and single-name substitution. Claims that are false in other ways (e.g. "main industry is tourism" vs "shipbuilding") usually come out INSUFFICIENT, not REFUTES. This is deliberate: when no rule fires, the system abstains rather than guesses.
+- **Contradiction detection is narrow.** It covers negation of the claim's own statement, figures that describe the same thing, a fixed antonym list and a different name in the same role. On FEVER dev it finds only about 15% of false claims. Claims that are false in other ways (e.g. "main industry is tourism" vs "shipbuilding") usually come out INSUFFICIENT, not REFUTES. This is deliberate: when no rule fires, the system abstains rather than guesses.
 - **Coreference.** Names may come from the surrounding passage and from the source title (so "Kerrow was born in Marsk" on the *Ana Kerrow* page matches "Ana Kerrow"). Pronouns are not otherwise resolved, and what is said about the subject must appear in the quoted sentence.
-- **Numbers.** Numbers are compared as strings (after comma removal). "8,849 m" vs "8,848.86 m", unit conversions and ranges are not reconciled, and number words ("two") are not normalised.
+- **Word order.** Who did what is checked only for simple sentences with capitalised names ("Google acquired YouTube", "YouTube was acquired by Google"). If the roles are swapped or unclear, the system abstains. Swapped lowercase nouns ("the dog chased the cat") are not detected.
+- **Numbers.** Two figures are compared only when small patterns suggest that they describe the same thing (same unit or counted noun, or a date of the same event). Rounded values agree ("8,849 m" and "8,848.86 m"). Units are not converted, ranges and decades are not reconciled, and number words ("two") are not normalised.
+- **Names.** A different name in the same role is treated as a contradiction even if both can be true ("born in England" vs "born in London").
 - **Claim extraction (local rules).** It uses sentence splitting with simple compound splitting and pronoun substitution. It can over-split, under-split, or keep claims that need context. Users should review the claims, which is why the UI asks them to.
 - **Source independence** is counted by domain + title. Syndicated copies on different domains would be counted twice.
 - **Source credibility is not scored.** A reputable source may not address the claim, and a cited source can be wrong, stale or manipulated. The UI shows the date when known and warns when it is unknown.
@@ -33,8 +35,9 @@
 
 ## Evaluation status
 
-- On FEVER dev (19,998 claims, closed corpus, held-out), stance macro-F1 is 0.442. SUPPORTS precision is 0.76, but REFUTES precision is only 0.49, and the system abstains on 61% of verifiable claims. See `docs/evaluation_report.md` for numbers and error analysis.
-- The main false-contradiction causes are numbers compared without knowing what they measure, the single-name substitution rule, and antonyms in comparatives. Every REFUTES result therefore carries a warning in its limitations.
+- On FEVER dev (19,998 claims, closed corpus), stance macro-F1 is 0.429. SUPPORTS precision is 0.78 and REFUTES precision is 0.68, but REFUTES recall is only 0.15, and the system abstains on 71% of verifiable claims. See `docs/evaluation_report.md` for numbers and error analysis.
+- The dev set was already used once for error analysis, and those errors guided the current rules, so it is no longer fully unseen.
+- About one in three REFUTES results is wrong. Every REFUTES result therefore carries a warning in its limitations.
 - The closed-corpus setting makes retrieval easier than real use. Open-corpus and real-world performance will be lower.
 - FEVER claims are Wikipedia-derived and do not represent real-world misinformation.
 - Claim-extraction quality and citation correctness have not been rated by people yet; see `docs/evaluation_report_template.md`.

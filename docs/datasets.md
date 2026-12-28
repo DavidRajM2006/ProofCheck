@@ -42,6 +42,13 @@ python -I backend/scripts/fever_subset.py --claims data/external/fever/shared_ta
     --out data/external/fever/dev_closed_corpus.jsonl
 ```
 
+Then run the benchmark from `backend/`. `--jobs` only changes the speed, and values above 1 need Linux, macOS or the Docker image:
+
+```bash
+python -m scripts.benchmark_fever --wiki ../data/external/fever/dev_closed_corpus.jsonl \
+    --claims ../data/external/fever/shared_task_dev.jsonl --jobs 4 --json ../data/external/fever/results.json
+```
+
 The zip contains macOS `__MACOSX/._*` entries that are not JSON; the subset script skips them. Report the closed-corpus setting next to any numbers.
 
 ## LIAR

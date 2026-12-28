@@ -53,8 +53,9 @@ For each candidate passage, ProofCheck picks the best-matching sentence as the q
 
 - **Relevance gate:** at least 45% of the claim's non-numeric terms are present, and at least half of the claim's names (capitalised terms) appear in the passage.
 - **Same-predicate gate:** at least 50% of the claim's non-name terms must be in the sentence before it can support or contradict the claim. This stops a passage about a different attribute (e.g. a completion year) from "contradicting" a height claim.
-- **Contradiction signals:** negation differs; a claimed figure is absent while the sentence states other figures; an antonym of a claim term appears (largest/smallest, northern/southern…); exactly one name is substituted.
-- **Supports:** no contradiction signal, at least 80% of all claim terms present, every claimed figure present, and every name present.
+- **Contradiction signals** (`app/pipeline/signals.py`): the claim's own statement is negated on one side only; a figure differs and both figures describe the same thing; an antonym of a claim term is said about the same thing (largest/smallest, before/after…); exactly one specific name is replaced by another in the same role.
+- **Word-order check:** if the passage swaps who did what, or leaves it unclear, the passage is neutral.
+- **Supports:** no contradiction signal, at least 80% of all claim terms present, every claimed figure present (rounded values count), any before/after/above/below/more/less word present, and every name present.
 - Anything else is "related, not conclusive" (neutral).
 
 Every decision records its signals, which are stored in `claim_assessments.signals` and shown to the user as reasons.
