@@ -16,26 +16,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from app.pipeline.text import content_tokens, has_negation, numbers, split_sentences
+from app.pipeline import signals as sig
+from app.pipeline.text import content_tokens, numbers, split_sentences
 
 # Thresholds are deliberately conservative; see docs/architecture.md.
 RELEVANCE_MIN = 0.45  # fraction of claim terms (excluding numbers) found in the passage sentence
 SUPPORT_MIN = 0.8  # fraction of all claim terms required for a "supports" passage
 ENTITY_MIN = 0.5  # fraction of claim names that must appear for the passage to be on-topic
 PREDICATE_MIN = 0.5  # fraction of non-name claim terms the quoted sentence must share to contradict
-
-ANTONYMS: list[tuple[str, str]] = [
-    ("largest", "smallest"), ("highest", "lowest"), ("tallest", "shortest"), ("longest", "shortest"),
-    ("increase", "decrease"), ("rose", "fell"), ("before", "after"), ("first", "last"),
-    ("north", "south"), ("east", "west"), ("northern", "southern"), ("eastern", "western"), ("above", "below"), ("more", "less"), ("won", "lost"),
-    ("alive", "dead"), ("open", "closed"), ("true", "false"), ("legal", "illegal"),
-    ("oldest", "youngest"), ("deepest", "shallowest"), ("hottest", "coldest"), ("major", "minor"),
-    ("maximum", "minimum"), ("inside", "outside"), ("start", "end"),
-]
-_ANT = {}
-for a, b in ANTONYMS:
-    _ANT.setdefault(a, set()).add(b)
-    _ANT.setdefault(b, set()).add(a)
 
 _CAP_RE = re.compile(r"\b[A-Z][a-zA-Z]+\b")
 
@@ -119,7 +107,6 @@ def judge_passage(claim: str, cand: PassageCandidate, bm25_norm: float) -> Passa
     sent_toks = set(content_tokens(quote))
     q_toks = sent_toks | ent_ctx
     word_cov = _coverage(claim_words, q_toks)
-    all_cov = _coverage(claim_all, q_toks)
     pred_cov = _coverage(claim_pred, sent_toks) if claim_pred else 1.0
     ent_cov = _coverage(claim_ents, passage_toks) if claim_ents else 1.0
     relevance = round(0.7 * word_cov + 0.3 * bm25_norm, 4)
@@ -131,34 +118,36 @@ def judge_passage(claim: str, cand: PassageCandidate, bm25_norm: float) -> Passa
     same_predicate = pred_cov >= PREDICATE_MIN
     stance = "neutral"
     if relevant and same_predicate:
-        if has_negation(claim) != has_negation(quote):
+        claim_seq, quote_seq = sig.words(claim), sig.words(quote)
+        negation_differs, negation_unclear = sig.negation(claim_seq, quote_seq)
+        if negation_differs:
             signals.append("negation differs between claim and passage")
-        q_nums = numbers(quote)
-        missing = claim_nums - q_nums
-        if claim_nums and q_nums and missing:
-            signals.append(
-                f"figure differs (claim: {', '.join(sorted(missing))}; passage: {', '.join(sorted(q_nums))})"
-            )
-        for t in claim_words - q_toks:
-            opp = _ANT.get(t, set()) & sent_toks
-            if opp:
-                signals.append(f"opposite term (claim: '{t}'; passage: '{sorted(opp)[0]}')")
+        confirmed, wrong, instead = sig.figures(claim_seq, quote_seq, claim_pred)
+        if wrong:
+            signals.append(f"figure differs (claim: {', '.join(wrong)}; passage: {', '.join(instead)})")
+        for term, opp in sig.opposite_terms(claim_seq, quote_seq):
+            signals.append(f"opposite term (claim: '{term}'; passage: '{opp}')")
         missing_ents = claim_ents - passage_toks
         if len(missing_ents) == 1 and len(claim_ents) >= 2 and word_cov >= 0.75:
-            other = _entities(quote) - claim_ents
+            missing = next(iter(missing_ents))
+            other = sig.replaced_name(claim_seq, quote_seq, missing, claim_ents)
             if other:
-                signals.append(
-                    f"different name (claim: '{next(iter(missing_ents))}'; passage: '{sorted(other)[0]}')"
-                )
-        if signals:
+                signals.append(f"different name (claim: '{missing}'; passage: '{other}')")
+        if sig.roles_conflict(claim_seq, quote_seq):
+            # The passage swaps who did what, or does not make it clear: no conclusion either way.
+            signals = []
+        elif signals:
             stance = "refutes"
         elif (
-            all_cov >= SUPPORT_MIN
-            and claim_nums <= numbers(quote)
+            # A rounded figure (8,849 for 8848.86) counts as found.
+            _coverage(claim_all, q_toks | confirmed) >= SUPPORT_MIN
+            and claim_nums <= confirmed
             and ent_cov == 1.0
+            and not negation_unclear
+            and not sig.missing_direction(claim_seq, quote_seq)
             # What is said about the subject must be (almost) fully present: a sentence that
             # shares every term except the key one ("tourism" vs "shipbuilding") must not support.
-            and len(claim_pred - sent_toks) <= len(claim_pred) // 5
+            and len(claim_pred - sent_toks - confirmed) <= len(claim_pred) // 5
         ):
             stance = "supports"
 
