@@ -1,0 +1,12 @@
+[
+  {
+    "title": "The Danube (mock search fixture)",
+    "url": null,
+    "domain": "mock-search.proofcheck.local",
+    "publisher": "Mock Search Fixture",
+    "published_date": null,
+    "licence": "CC0-1.0 (written for the ProofCheck demo)",
+    "provenance_note": "Fixture returned by MockSearchProvider for demos and tests.",
+    "text": "The Danube is the second-longest river in Europe. The Danube flows through ten countries before reaching the Black Sea."
+  }
+]

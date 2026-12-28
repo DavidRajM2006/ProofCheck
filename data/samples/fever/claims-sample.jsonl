@@ -1,0 +1,18 @@
+{"id": 1, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "Orlen Bay was founded in 1742.", "evidence": [[[901, 801, "Orlen_Bay", 1]]]}
+{"id": 2, "verifiable": "VERIFIABLE", "label": "REFUTES", "claim": "Orlen Bay was founded in 1801.", "evidence": [[[902, 802, "Orlen_Bay", 1]]]}
+{"id": 3, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "The capital of Veloria is Marsk.", "evidence": [[[903, 803, "Veloria", 1]]]}
+{"id": 4, "verifiable": "VERIFIABLE", "label": "REFUTES", "claim": "Veloria became independent in 1950.", "evidence": [[[904, 804, "Veloria", 2]]]}
+{"id": 5, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "The Tessel is 412 kilometres long.", "evidence": [[[905, 805, "Tessel_River", 1]]]}
+{"id": 6, "verifiable": "VERIFIABLE", "label": "REFUTES", "claim": "The Tessel flows into the Southern Sea.", "evidence": [[[906, 806, "Tessel_River", 2]]]}
+{"id": 7, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "Ana Kerrow was born in Marsk.", "evidence": [[[907, 807, "Ana_Kerrow", 1]]]}
+{"id": 8, "verifiable": "VERIFIABLE", "label": "REFUTES", "claim": "Ana Kerrow discovered the comet Kerrow-1 in 1910.", "evidence": [[[908, 808, "Ana_Kerrow", 2]]]}
+{"id": 9, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "Pell Island is home to a large colony of seabirds.", "evidence": [[[909, 809, "Pell_Island", 2]]]}
+{"id": 10, "verifiable": "VERIFIABLE", "label": "REFUTES", "claim": "Pell Island has many permanent residents.", "evidence": [[[910, 810, "Pell_Island", 1]]]}
+{"id": 11, "verifiable": "NOT VERIFIABLE", "label": "NOT ENOUGH INFO", "claim": "Orlen Bay has a famous annual music festival.", "evidence": [[[911, null, null, null]]]}
+{"id": 12, "verifiable": "NOT VERIFIABLE", "label": "NOT ENOUGH INFO", "claim": "Ana Kerrow won a national science prize.", "evidence": [[[912, null, null, null]]]}
+{"id": 13, "verifiable": "NOT VERIFIABLE", "label": "NOT ENOUGH INFO", "claim": "Marsk has an underground metro system.", "evidence": [[[913, null, null, null]]]}
+{"id": 14, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "The Marsk Observatory was opened in 1898.", "evidence": [[[914, 814, "Marsk", 2]]]}
+{"id": 15, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "Ana Kerrow was director of the Marsk Observatory.", "evidence": [[[915, 815, "Ana_Kerrow", 3]]]}
+{"id": 16, "verifiable": "VERIFIABLE", "label": "REFUTES", "claim": "Orlen Bay's main industry is tourism.", "evidence": [[[916, 816, "Orlen_Bay", 3]]]}
+{"id": 17, "verifiable": "NOT VERIFIABLE", "label": "NOT ENOUGH INFO", "claim": "Veloria has the largest navy in its region.", "evidence": [[[917, null, null, null]]]}
+{"id": 18, "verifiable": "VERIFIABLE", "label": "SUPPORTS", "claim": "Marsk lies on the banks of the Tessel.", "evidence": [[[918, 818, "Marsk", 1]]]}

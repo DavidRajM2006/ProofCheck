@@ -1,0 +1,6 @@
+s1.json	half-true	Brindlemoor doubled its public library budget in the last five years.	education,budget	synthetic-speaker-a	City councillor	Synthetic State	none	1	0	2	1	0	a synthetic council meeting
+s2.json	pants-fire	The Tessel river has completely dried up.	environment	synthetic-speaker-b	Blogger	Synthetic State	none	0	3	0	0	2	a synthetic blog post
+s3.json	mostly-true	Most residents of Orlen Bay work in shipbuilding.	economy,jobs	synthetic-speaker-c	Mayor	Synthetic State	independent	0	0	1	3	0	a synthetic radio interview
+s4.json	false	Veloria has never held a national election.	elections	synthetic-speaker-d	Commentator	Synthetic State	none	2	4	1	0	1	a synthetic op-ed
+s5.json	true	Pell Island has no permanent residents.	geography	synthetic-speaker-e	Park ranger	Synthetic State	none	0	0	0	2	0	a synthetic press release
+s6.json	barely-true	Crime in Marsk fell by half last year.	crime	synthetic-speaker-f	Candidate	Synthetic State	party-x	3	1	2	0	0	a synthetic campaign speech

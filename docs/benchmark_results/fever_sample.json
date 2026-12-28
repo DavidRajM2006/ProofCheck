@@ -1,0 +1,219 @@
+{
+  "setting": {
+    "claims_file": "claims-sample.jsonl",
+    "wiki": "wiki-pages-sample.jsonl",
+    "restrict_to_gold_pages": false,
+    "distractor_pages": 0,
+    "indexed_sentences": 21,
+    "indexed_pages": 6,
+    "claims_evaluated": 18,
+    "label_distribution": {
+      "SUPPORTS": 8,
+      "REFUTES": 6,
+      "NOT ENOUGH INFO": 4
+    },
+    "candidates_per_claim": 20
+  },
+  "retrieval": {
+    "claims_with_gold_evidence": 14,
+    "sentence_recall@1": 1.0,
+    "sentence_recall@5": 1.0,
+    "sentence_recall@10": 1.0,
+    "full_set_recall@1": 1.0,
+    "full_set_recall@5": 1.0,
+    "full_set_recall@10": 1.0,
+    "mrr": 1.0
+  },
+  "stance": {
+    "accuracy": 0.7777777777777778,
+    "macro_f1": 0.7816627816627816,
+    "per_class": {
+      "SUPPORTS": {
+        "precision": 1.0,
+        "recall": 0.625,
+        "f1": 0.7692307692307693,
+        "support": 8
+      },
+      "REFUTES": {
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "support": 6
+      },
+      "NOT ENOUGH INFO": {
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6666666666666666,
+        "support": 4
+      }
+    },
+    "confusion_gold_rows_pred_cols": {
+      "SUPPORTS": {
+        "SUPPORTS": 5,
+        "REFUTES": 0,
+        "NOT ENOUGH INFO": 3
+      },
+      "REFUTES": {
+        "SUPPORTS": 0,
+        "REFUTES": 5,
+        "NOT ENOUGH INFO": 1
+      },
+      "NOT ENOUGH INFO": {
+        "SUPPORTS": 0,
+        "REFUTES": 0,
+        "NOT ENOUGH INFO": 4
+      }
+    }
+  },
+  "abstention": {
+    "correct_abstention_rate_on_nei": 1.0,
+    "over_abstention_rate_on_verifiable": 0.2857142857142857
+  },
+  "runtime_s": 0.01,
+  "predictions": [
+    {
+      "id": 1,
+      "claim": "Orlen Bay was founded in 1742.",
+      "gold": "SUPPORTS",
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "limited"
+    },
+    {
+      "id": 2,
+      "claim": "Orlen Bay was founded in 1801.",
+      "gold": "REFUTES",
+      "pred": "REFUTES",
+      "proofcheck_stance": "REFUTES",
+      "coverage": "limited"
+    },
+    {
+      "id": 3,
+      "claim": "The capital of Veloria is Marsk.",
+      "gold": "SUPPORTS",
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "moderate"
+    },
+    {
+      "id": 4,
+      "claim": "Veloria became independent in 1950.",
+      "gold": "REFUTES",
+      "pred": "REFUTES",
+      "proofcheck_stance": "REFUTES",
+      "coverage": "limited"
+    },
+    {
+      "id": 5,
+      "claim": "The Tessel is 412 kilometres long.",
+      "gold": "SUPPORTS",
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "limited"
+    },
+    {
+      "id": 6,
+      "claim": "The Tessel flows into the Southern Sea.",
+      "gold": "REFUTES",
+      "pred": "REFUTES",
+      "proofcheck_stance": "REFUTES",
+      "coverage": "limited"
+    },
+    {
+      "id": 7,
+      "claim": "Ana Kerrow was born in Marsk.",
+      "gold": "SUPPORTS",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "weak"
+    },
+    {
+      "id": 8,
+      "claim": "Ana Kerrow discovered the comet Kerrow-1 in 1910.",
+      "gold": "REFUTES",
+      "pred": "REFUTES",
+      "proofcheck_stance": "REFUTES",
+      "coverage": "limited"
+    },
+    {
+      "id": 9,
+      "claim": "Pell Island is home to a large colony of seabirds.",
+      "gold": "SUPPORTS",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "none"
+    },
+    {
+      "id": 10,
+      "claim": "Pell Island has many permanent residents.",
+      "gold": "REFUTES",
+      "pred": "REFUTES",
+      "proofcheck_stance": "REFUTES",
+      "coverage": "limited"
+    },
+    {
+      "id": 11,
+      "claim": "Orlen Bay has a famous annual music festival.",
+      "gold": "NOT ENOUGH INFO",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "none"
+    },
+    {
+      "id": 12,
+      "claim": "Ana Kerrow won a national science prize.",
+      "gold": "NOT ENOUGH INFO",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "none"
+    },
+    {
+      "id": 13,
+      "claim": "Marsk has an underground metro system.",
+      "gold": "NOT ENOUGH INFO",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "none"
+    },
+    {
+      "id": 14,
+      "claim": "The Marsk Observatory was opened in 1898.",
+      "gold": "SUPPORTS",
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "limited"
+    },
+    {
+      "id": 15,
+      "claim": "Ana Kerrow was director of the Marsk Observatory.",
+      "gold": "SUPPORTS",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "weak"
+    },
+    {
+      "id": 16,
+      "claim": "Orlen Bay's main industry is tourism.",
+      "gold": "REFUTES",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "none"
+    },
+    {
+      "id": 17,
+      "claim": "Veloria has the largest navy in its region.",
+      "gold": "NOT ENOUGH INFO",
+      "pred": "NOT ENOUGH INFO",
+      "proofcheck_stance": "INSUFFICIENT",
+      "coverage": "weak"
+    },
+    {
+      "id": 18,
+      "claim": "Marsk lies on the banks of the Tessel.",
+      "gold": "SUPPORTS",
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "limited"
+    }
+  ]
+}
