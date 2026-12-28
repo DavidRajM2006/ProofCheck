@@ -69,6 +69,7 @@ def _candidates(db: Session, hits: list[RetrievedPassage], mock_ids: set[str]) -
                 retrieval_method=h.method,
                 is_mock=s.origin == "mock_search" or p.id in mock_ids,
                 has_date=bool(s.published_date),
+                title=s.title,
             )
         )
     return cands

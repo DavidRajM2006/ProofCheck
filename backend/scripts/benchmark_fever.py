@@ -27,7 +27,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from app.ingest.fever import gold_evidence, parse_wiki_lines
+from app.ingest.fever import decode_title, gold_evidence, parse_wiki_lines
 from app.pipeline.retrieval import BM25Index
 from app.pipeline.stance import PassageCandidate, assess_claim
 
@@ -131,6 +131,7 @@ def run(args: argparse.Namespace) -> dict:
             PassageCandidate(
                 passage_id=key, source_id=sents[key][0], source_key=sents[key][0], text=sents[key][1],
                 retrieval_score=score, retrieval_method="bm25_local", has_date=False,
+                title=decode_title(sents[key][0]),
             )
             for key, score in ranked[: args.candidates]
         ]

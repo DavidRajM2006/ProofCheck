@@ -50,6 +50,9 @@ class PassageCandidate:
     retrieval_method: str
     is_mock: bool = False
     has_date: bool = False
+    # Source title. Used only as context for names, because encyclopedic sentences often rely on
+    # the page title for their subject ("Kerrow was born in Marsk" on the "Ana Kerrow" page).
+    title: str = ""
 
 
 @dataclass
@@ -96,7 +99,7 @@ def judge_passage(claim: str, cand: PassageCandidate, bm25_norm: float) -> Passa
     claim_ents = _entities(claim)
 
     claim_pred = claim_words - claim_ents  # what is said about the named subject
-    passage_toks = set(content_tokens(cand.text))
+    passage_toks = set(content_tokens(cand.text)) | (set(content_tokens(cand.title)) & claim_ents)
     # Names may come from anywhere in the passage (so "She discovered..." can match
     # "Ana Kerrow discovered..."), but what is predicated must be in the quoted sentence.
     ent_ctx = claim_ents & passage_toks
@@ -149,7 +152,14 @@ def judge_passage(claim: str, cand: PassageCandidate, bm25_norm: float) -> Passa
                 )
         if signals:
             stance = "refutes"
-        elif all_cov >= SUPPORT_MIN and claim_nums <= numbers(quote) and ent_cov == 1.0:
+        elif (
+            all_cov >= SUPPORT_MIN
+            and claim_nums <= numbers(quote)
+            and ent_cov == 1.0
+            # What is said about the subject must be (almost) fully present: a sentence that
+            # shares every term except the key one ("tourism" vs "shipbuilding") must not support.
+            and len(claim_pred - sent_toks) <= len(claim_pred) // 5
+        ):
             stance = "supports"
 
     return PassageJudgement(

@@ -169,3 +169,17 @@ def test_pronoun_sentence_uses_names_from_passage_context():
     )
     assert j.stance == "REFUTES"
     assert j.passages[0].quote == "She discovered the comet Kerrow-1 in 1903."
+
+
+def test_page_title_supplies_subject_names():
+    cand = PassageCandidate("p1", "s1", "s1", "Kerrow was born in Marsk in 1871.", 1.0, "bm25_local", title="Ana Kerrow")
+    assert assess_claim("Ana Kerrow was born in Marsk.", [cand], 5, 1).stance == "SUPPORTS"
+    # The title only provides names; it cannot supply what is said about them.
+    cand2 = PassageCandidate("p2", "s2", "s2", "Kerrow lived in Marsk.", 1.0, "bm25_local", title="Ana Kerrow was born in Marsk")
+    assert assess_claim("Ana Kerrow was born in Marsk.", [cand2], 5, 1).stance == "INSUFFICIENT"
+
+
+def test_missing_key_predicate_term_does_not_support():
+    # Regression: 4 of 5 terms match, but the one that differs is the claim's point.
+    cand = PassageCandidate("p1", "s1", "s1", "Its main industry is shipbuilding.", 1.0, "bm25_local", title="Orlen Bay")
+    assert assess_claim("Orlen Bay's main industry is tourism.", [cand], 5, 1).stance == "INSUFFICIENT"

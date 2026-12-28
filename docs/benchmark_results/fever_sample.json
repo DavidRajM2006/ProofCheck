@@ -25,13 +25,13 @@
     "mrr": 1.0
   },
   "stance": {
-    "accuracy": 0.7777777777777778,
-    "macro_f1": 0.7816627816627816,
+    "accuracy": 0.9444444444444444,
+    "macro_f1": 0.9326599326599326,
     "per_class": {
       "SUPPORTS": {
         "precision": 1.0,
-        "recall": 0.625,
-        "f1": 0.7692307692307693,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 8
       },
       "REFUTES": {
@@ -41,17 +41,17 @@
         "support": 6
       },
       "NOT ENOUGH INFO": {
-        "precision": 0.5,
+        "precision": 0.8,
         "recall": 1.0,
-        "f1": 0.6666666666666666,
+        "f1": 0.888888888888889,
         "support": 4
       }
     },
     "confusion_gold_rows_pred_cols": {
       "SUPPORTS": {
-        "SUPPORTS": 5,
+        "SUPPORTS": 8,
         "REFUTES": 0,
-        "NOT ENOUGH INFO": 3
+        "NOT ENOUGH INFO": 0
       },
       "REFUTES": {
         "SUPPORTS": 0,
@@ -67,7 +67,7 @@
   },
   "abstention": {
     "correct_abstention_rate_on_nei": 1.0,
-    "over_abstention_rate_on_verifiable": 0.2857142857142857
+    "over_abstention_rate_on_verifiable": 0.07142857142857142
   },
   "runtime_s": 0.01,
   "predictions": [
@@ -123,9 +123,9 @@
       "id": 7,
       "claim": "Ana Kerrow was born in Marsk.",
       "gold": "SUPPORTS",
-      "pred": "NOT ENOUGH INFO",
-      "proofcheck_stance": "INSUFFICIENT",
-      "coverage": "weak"
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "limited"
     },
     {
       "id": 8,
@@ -139,9 +139,9 @@
       "id": 9,
       "claim": "Pell Island is home to a large colony of seabirds.",
       "gold": "SUPPORTS",
-      "pred": "NOT ENOUGH INFO",
-      "proofcheck_stance": "INSUFFICIENT",
-      "coverage": "none"
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "limited"
     },
     {
       "id": 10,
@@ -187,9 +187,9 @@
       "id": 15,
       "claim": "Ana Kerrow was director of the Marsk Observatory.",
       "gold": "SUPPORTS",
-      "pred": "NOT ENOUGH INFO",
-      "proofcheck_stance": "INSUFFICIENT",
-      "coverage": "weak"
+      "pred": "SUPPORTS",
+      "proofcheck_stance": "SUPPORTS",
+      "coverage": "limited"
     },
     {
       "id": 16,
@@ -197,7 +197,7 @@
       "gold": "REFUTES",
       "pred": "NOT ENOUGH INFO",
       "proofcheck_stance": "INSUFFICIENT",
-      "coverage": "none"
+      "coverage": "weak"
     },
     {
       "id": 17,
