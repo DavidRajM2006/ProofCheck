@@ -1,0 +1,59 @@
+{
+  "supports": {
+    "bias": -10.1474,
+    "weights": {
+      "words_found": 3.7325,
+      "said_found": 0.4317,
+      "said_related": 1.7321,
+      "said_missing": -1.5003,
+      "nothing_said_missing": 0.7106,
+      "only_related_missing": 0.4064,
+      "one_missing": -0.3161,
+      "names_missing": -0.5693,
+      "names_all_found": 2.0868,
+      "names_in_sentence": -0.07,
+      "same_order": 0.3136,
+      "title_is_subject": 1.7007,
+      "title_shares_name": 1.5743,
+      "subject_and_said": 0.0998,
+      "figures_found": 0.6343,
+      "search_score": 0.4177,
+      "sentence_length": 0.0356,
+      "claim_length": 1.5991
+    },
+    "cutoff": 0.5
+  },
+  "contradicts": {
+    "bias": -5.152,
+    "weights": {
+      "words_found": -0.1929,
+      "said_found": -1.2539,
+      "said_related": -0.558,
+      "said_missing": -3.0772,
+      "nothing_said_missing": -0.4126,
+      "only_related_missing": -0.6514,
+      "one_missing": -0.1651,
+      "names_missing": -0.5944,
+      "names_all_found": 1.7386,
+      "names_in_sentence": 0.1878,
+      "same_order": 0.9518,
+      "title_is_subject": 1.5347,
+      "title_shares_name": 1.9415,
+      "subject_and_said": 1.5502,
+      "figures_found": 0.3012,
+      "figures_missing": -1.0101,
+      "search_score": 2.2359,
+      "sentence_length": 0.1783,
+      "claim_length": 0.1714,
+      "negation_differs": 0.1719,
+      "figure_differs": -0.2786,
+      "opposite": -0.3364,
+      "name_differs": -0.786,
+      "name_may_differ": -0.7992,
+      "year_may_differ": -1.3326,
+      "nationality_differs": 0.4741
+    },
+    "cutoff": 0.24
+  },
+  "trained_on": "FEVER train, 12000 balanced claims, seed 7"
+}

@@ -1,6 +1,7 @@
 """Reranking, per-passage stance and claim-level aggregation with an explicit abstention policy.
 
-Everything here is rule-based and inspectable: every decision records the signals behind it.
+Fixed rules find the signals (`signals.py`) and decide what can never count as support. A small learned
+model (`features.py`) weighs them. A contradiction always needs a named signal, which is recorded and shown.
 No numeric "confidence" is produced; the output is a stance plus a qualitative coverage level.
 
 Abstention policy
@@ -16,14 +17,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from app.pipeline import signals as sig
-from app.pipeline.text import content_tokens, numbers, split_sentences
+from app.pipeline import features
+from app.pipeline.features import ENTITY_MIN, RELEVANCE_MIN
+from app.pipeline.text import Span, content_tokens, split_sentences
 
-# Thresholds are deliberately conservative; see docs/architecture.md.
-RELEVANCE_MIN = 0.45  # fraction of claim terms (excluding numbers) found in the passage sentence
-SUPPORT_MIN = 0.8  # fraction of all claim terms required for a "supports" passage
-ENTITY_MIN = 0.5  # fraction of claim names that must appear for the passage to be on-topic
-PREDICATE_MIN = 0.5  # fraction of non-name claim terms the quoted sentence must share to contradict
+WORDS_MIN = 0.4  # below this, a sentence can neither support nor contradict
 
 _CAP_RE = re.compile(r"\b[A-Z][a-zA-Z]+\b")
 
@@ -80,85 +78,48 @@ def _coverage(claim_toks: set[str], passage_toks: set[str]) -> float:
     return len(claim_toks & passage_toks) / len(claim_toks) if claim_toks else 0.0
 
 
-def judge_passage(claim: str, cand: PassageCandidate, bm25_norm: float) -> PassageJudgement:
+def compare_passage(claim: str, cand: PassageCandidate, bm25_norm: float) -> tuple[Span, features.Comparison]:
+    """Pick the sentence of the passage that fits the claim best and compare the two."""
     claim_all = set(content_tokens(claim))
-    claim_nums = numbers(claim)
     claim_words = {t for t in claim_all if not t[0].isdigit()}
     claim_ents = _entities(claim)
-
-    claim_pred = claim_words - claim_ents  # what is said about the named subject
     passage_toks = set(content_tokens(cand.text)) | (set(content_tokens(cand.title)) & claim_ents)
     # Names may come from anywhere in the passage (so "She discovered..." can match
     # "Ana Kerrow discovered..."), but what is predicated must be in the quoted sentence.
     ent_ctx = claim_ents & passage_toks
 
-    # Pick the single best sentence of the passage as the displayed, verbatim quote.
-    best = None
-    for s in split_sentences(cand.text) or []:
+    best, best_score = Span(0, len(cand.text), cand.text), -1.0
+    for s in split_sentences(cand.text):
         toks = set(content_tokens(s.text)) | ent_ctx
         score = _coverage(claim_words, toks) + 0.25 * _coverage(claim_all, toks)
-        if best is None or score > best[0]:
-            best = (score, s)
-    if best is None:
-        q_start, q_end, quote = 0, len(cand.text), cand.text
-    else:
-        q_start, q_end, quote = best[1].start, best[1].end, best[1].text
+        if score > best_score:
+            best, best_score = s, score
+    return best, features.compare(claim, best.text, cand.title, passage_toks, claim_ents, bm25_norm)
 
-    sent_toks = set(content_tokens(quote))
-    q_toks = sent_toks | ent_ctx
-    word_cov = _coverage(claim_words, q_toks)
-    pred_cov = _coverage(claim_pred, sent_toks) if claim_pred else 1.0
-    ent_cov = _coverage(claim_ents, passage_toks) if claim_ents else 1.0
-    relevance = round(0.7 * word_cov + 0.3 * bm25_norm, 4)
 
-    signals: list[str] = []
-    relevant = word_cov >= RELEVANCE_MIN and ent_cov >= ENTITY_MIN
-    # A contradiction only counts if the sentence talks about the same predicate; otherwise a
-    # passage about a different attribute (e.g. a year vs a height) would look contradictory.
-    same_predicate = pred_cov >= PREDICATE_MIN
+def judge_passage(claim: str, cand: PassageCandidate, bm25_norm: float) -> PassageJudgement:
+    quote, comparison = compare_passage(claim, cand, bm25_norm)
+    values = comparison.values
+    claim_ents = _entities(claim)
+    ent_cov = _coverage(claim_ents, set(content_tokens(cand.text + " " + cand.title))) if claim_ents else 1.0
+
     stance = "neutral"
-    if relevant and same_predicate:
-        claim_seq, quote_seq = sig.words(claim), sig.words(quote)
-        negation_differs, negation_unclear = sig.negation(claim_seq, quote_seq)
-        if negation_differs:
-            signals.append("negation differs between claim and passage")
-        confirmed, wrong, instead = sig.figures(claim_seq, quote_seq, claim_pred)
-        if wrong:
-            signals.append(f"figure differs (claim: {', '.join(wrong)}; passage: {', '.join(instead)})")
-        for term, opp in sig.opposite_terms(claim_seq, quote_seq):
-            signals.append(f"opposite term (claim: '{term}'; passage: '{opp}')")
-        missing_ents = claim_ents - passage_toks
-        if len(missing_ents) == 1 and len(claim_ents) >= 2 and word_cov >= 0.75:
-            missing = next(iter(missing_ents))
-            other = sig.replaced_name(claim_seq, quote_seq, missing, claim_ents)
-            if other:
-                signals.append(f"different name (claim: '{missing}'; passage: '{other}')")
-        if sig.roles_conflict(claim_seq, quote_seq):
-            # The passage swaps who did what, or does not make it clear: no conclusion either way.
-            signals = []
-        elif signals:
-            stance = "refutes"
-        elif (
-            # A rounded figure (8,849 for 8848.86) counts as found.
-            _coverage(claim_all, q_toks | confirmed) >= SUPPORT_MIN
-            and claim_nums <= confirmed
-            and ent_cov == 1.0
-            and not negation_unclear
-            and not sig.missing_direction(claim_seq, quote_seq)
-            # What is said about the subject must be (almost) fully present: a sentence that
-            # shares every term except the key one ("tourism" vs "shipbuilding") must not support.
-            and len(claim_pred - sent_toks - confirmed) <= len(claim_pred) // 5
-        ):
+    signals: list[str] = []
+    if values["words_found"] >= WORDS_MIN:
+        verdict = features.verdict(comparison)
+        if verdict == "contradicts":
+            stance, signals = "refutes", comparison.reasons
+        elif verdict == "supports":
             stance = "supports"
 
     return PassageJudgement(
         candidate=cand,
-        quote=quote,
-        quote_start=q_start,
-        quote_end=q_end,
-        relevance=relevance,
+        quote=quote.text,
+        quote_start=quote.start,
+        quote_end=quote.end,
+        relevance=round(0.7 * values["words_found"] + 0.3 * bm25_norm, 4),
         stance=stance,
-        relevant=relevant,
+        relevant=stance != "neutral" or (values["words_found"] >= RELEVANCE_MIN and ent_cov >= ENTITY_MIN),
         signals=signals,
     )
 
@@ -226,9 +187,12 @@ def assess_claim(claim: str, candidates: list[PassageCandidate], top_k: int, cor
             "conclusive_passages": len(conclusive),
             "thresholds": {
                 "relevance_min": RELEVANCE_MIN,
-                "support_min": SUPPORT_MIN,
                 "entity_min": ENTITY_MIN,
-                "predicate_min": PREDICATE_MIN,
+                "said_min": features.SAID_MIN,
+                "support_min": features.SUPPORT_MIN,
+                "words_min": WORDS_MIN,
+                "support_cutoff": features.cutoff("supports"),
+                "contradict_cutoff": features.cutoff("contradicts"),
             },
         },
     )

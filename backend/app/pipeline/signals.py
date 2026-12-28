@@ -47,6 +47,10 @@ _CLAUSE_WORDS = frozenset(
     "and but yet while whereas although though which who whose because however".split()
 )
 _NEG_VERB = frozenset({"not", "never", "cannot"})  # negate the word that follows
+# "was unable to win", "failed to win" and "refused to sign" negate the action that follows.
+_NEG_IMPLIED = frozenset(
+    "unable incapable failed fails fail failing refused refuses refuse uninterested unwilling declined".split()
+)
 _NEG_NOUN = frozenset({"no", "without", "neither", "nor", "none"})  # negate the noun phrase that follows
 _PLACEHOLDERS = frozenset(
     stem(w) for w in "someone somebody something anyone anybody person people man woman thing nobody everyone".split()
@@ -243,12 +247,31 @@ def roles_conflict(claim: list[Word], quote: list[Word]) -> bool:
 
 # Negation
 
+# "did not win" must match "won": the verb after a negation is in its base form.
+_IRREGULAR = {
+    past: base
+    for base, pasts in {
+        "win": "won", "write": "wrote written", "begin": "began begun", "become": "became", "build": "built",
+        "buy": "bought", "come": "came", "find": "found", "get": "got", "give": "gave given", "go": "went gone",
+        "hold": "held", "lead": "led", "leave": "left", "lose": "lost", "make": "made", "meet": "met",
+        "run": "ran", "sell": "sold", "sing": "sang sung", "take": "took taken", "teach": "taught",
+        "speak": "spoke spoken", "fight": "fought", "have": "had", "grow": "grew grown", "know": "knew known",
+    }.items()
+    for past in pasts.split()
+}
+
+
+def _base(key: str) -> str:
+    """One form for "win"/"won" and "complete"/"complet" (the stem of "completed")."""
+    key = _IRREGULAR.get(key, key)
+    return key[:-1] if len(key) > 4 and key.endswith("e") else key
+
 
 def _negated(ws: list[Word], other: set[str]) -> set[str]:
     """Words of `other` that are negated here. "1889, not 1890" negates 1890 only."""
     out: set[str] = set()
     for i, w in enumerate(ws):
-        verbal = w.low in _NEG_VERB or w.low.endswith("n't")
+        verbal = w.low in _NEG_VERB or w.low in _NEG_IMPLIED or w.low.endswith("n't")
         if not verbal and w.low not in _NEG_NOUN:
             continue
         if i and w.raw[0].isupper():
@@ -256,15 +279,15 @@ def _negated(ws: list[Word], other: set[str]) -> set[str]:
         scope = [x for x in ws[i + 1 :] if x.clause == w.clause]
         if any(x.low in ("until", "only") for x in scope):
             continue  # "did not open until 1990" says that it did open
-        heads = [x.key for x in scope if x.key and not x.low.endswith("ly")]
+        heads = [_base(x.key) for x in scope if x.key and not x.low.endswith("ly")]
         out |= set(heads[: 1 if verbal else 2]) & other
     return out
 
 
 def negation(claim: list[Word], quote: list[Word]) -> tuple[bool, bool]:
     """(contradicts, blocks_support) for the claim's own statement."""
-    claim_keys = {w.key for w in claim if w.key}
-    quote_keys = [w.key for w in quote if w.key]
+    claim_keys = {_base(w.key) for w in claim if w.key}
+    quote_keys = [_base(w.key) for w in quote if w.key]
     in_claim = _negated(claim, claim_keys)
     in_quote = _negated(quote, claim_keys)
     only_quote = in_quote - in_claim
@@ -399,6 +422,20 @@ def figures(claim: list[Word], quote: list[Word], claim_pred: set[str]) -> tuple
     return confirmed, sorted(wrong), sorted(instead)
 
 
+def other_years(claim: list[Word], quote: list[Word], claim_pred: set[str]) -> tuple[list[str], list[str]]:
+    """Years in the claim that the sentence does not have, and the years it has instead.
+
+    Weaker than `figures`: the sentence only has to share something that is said about the subject.
+    """
+    qf = _figures(quote)
+    present = {q.value for q in qf}
+    ours = sorted({c.value for c in _figures(claim) if c.kind == "year"} - present)
+    theirs = sorted({q.value for q in qf if q.kind == "year"} - {w.key for w in claim})
+    if not ours or not theirs or not claim_pred & {w.key for w in quote}:
+        return [], []
+    return ours, theirs
+
+
 # Names
 
 
@@ -426,13 +463,20 @@ def _slot(ws: list[Word], start: int, end: int) -> tuple | None:
     return ("subject", ws[n].key) if n is not None else None
 
 
-def replaced_name(claim: list[Word], quote: list[Word], missing: str, claim_ents: set[str]) -> str | None:
-    """A passage name that stands exactly where the claim has `missing`, or None."""
-    if missing in _PLACEHOLDERS:
-        return None
+def replaced_name(
+    claim: list[Word], quote: list[Word], missing: set[str], claim_ents: set[str], loose: bool = False
+) -> tuple[str, str] | None:
+    """(claim name, passage name) if another name stands exactly where the claim has the missing one.
+
+    All missing words must belong to one name ("Steven Spielberg"). With `loose`, only the word right
+    before the name has to match ("in ___"); that is weaker evidence, and the learned model weighs it.
+    """
     for a, b in _name_groups(claim):
         group = claim[a:b]
-        if missing not in {w.key for w in group}:
+        keys = {w.key for w in group}
+        if not missing or not missing <= keys or missing & _PLACEHOLDERS:
+            continue
+        if len(missing) > 1 and missing != keys:
             continue
         slot = _slot(claim, a, b)
         if slot is None:
@@ -441,6 +485,49 @@ def replaced_name(claim: list[Word], quote: list[Word], missing: str, claim_ents
             other = quote[c:d]
             if {w.key for w in other} & claim_ents:
                 continue
-            if (group[0].low in _MONTHS) == (other[0].low in _MONTHS) and _slot(quote, c, d) == slot:
-                return other[0].low
+            if (group[0].low in _MONTHS) != (other[0].low in _MONTHS):
+                continue
+            theirs = _slot(quote, c, d)
+            if theirs == slot or (
+                loose and theirs and slot[0] == theirs[0] == "after" and slot[1] == theirs[1] and slot[1] in _PREPOSITIONS
+            ):
+                return " ".join(w.low for w in group if w.key in missing), " ".join(w.low for w in other)
     return None
+
+
+# Nationality
+
+_NATIONALITIES = frozenset(
+    "afghan albanian algerian american argentine argentinian armenian australian austrian azerbaijani bangladeshi "
+    "belarusian belgian bolivian bosnian brazilian british bulgarian cambodian cameroonian canadian chilean chinese "
+    "colombian croatian cuban cypriot czech danish dutch ecuadorian egyptian english estonian ethiopian filipino "
+    "finnish french georgian german ghanaian greek haitian hungarian icelandic indian indonesian iranian iraqi irish "
+    "israeli italian jamaican japanese jordanian kazakhstani kenyan korean kuwaiti latvian lebanese libyan lithuanian "
+    "macedonian malaysian maltese mexican moroccan nepalese nigerian norwegian pakistani palestinian peruvian polish "
+    "portuguese romanian russian saudi scottish senegalese serbian singaporean slovak slovenian somali spanish "
+    "sudanese swedish swiss syrian taiwanese tanzanian thai tunisian turkish ugandan ukrainian uruguayan venezuelan "
+    "vietnamese welsh yemeni zimbabwean".split()
+)
+
+
+def nationality_differs(claim: list[Word], quote: list[Word]) -> tuple[str, str] | None:
+    """"X is a French singer" vs "X is an American singer": (claim word, passage word)."""
+
+    def stated(ws: list[Word]) -> list[str]:
+        """Nationalities in the description right after "is/was (a/an)", e.g. "is a British-American actor"."""
+        be = next((i for i, w in enumerate(ws) if w.low in ("is", "was")), None)
+        if be is None:
+            return []
+        i = be + 1
+        while i < len(ws) and ws[i].low in _ARTICLES:
+            i += 1
+        out = []
+        while i < len(ws) and ws[i].low in _NATIONALITIES:
+            out.append(ws[i].low)
+            i += 1
+        return out
+
+    ours, theirs = stated(claim), stated(quote)
+    if len(ours) != 1 or not theirs or ours[0] in {w.low for w in quote}:
+        return None
+    return ours[0], theirs[0]
