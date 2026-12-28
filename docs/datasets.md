@@ -30,7 +30,19 @@ python -m scripts.import_data fever-wiki   wiki-pages/wiki-001.jsonl
 python -m scripts.import_data fever-claims shared_task_dev.jsonl --split dev [--limit 1000]
 ```
 
-Importing all 5.4M pages into the live corpus is possible but slow, and the in-memory BM25 index is not designed for that scale. For evaluation, use `benchmark_fever.py --restrict-to-gold-pages --distractor-pages N`, which builds its own index, and report that closed-corpus setting.
+Importing all 5.4M pages into the live corpus is possible but slow, and the in-memory BM25 index is not designed for that scale. For evaluation, build a closed-corpus subset straight from the release zip (standard library only, about 2 minutes), then point the benchmark at it:
+
+```bash
+# downloads (not committed; data/external/ is git-ignored)
+curl -o data/external/fever/shared_task_dev.jsonl https://fever.ai/download/fever/shared_task_dev.jsonl
+curl -o data/external/fever/wiki-pages.zip        https://fever.ai/download/fever/wiki-pages.zip   # 1.7 GB
+
+python -I backend/scripts/fever_subset.py --claims data/external/fever/shared_task_dev.jsonl \
+    --wiki-zip data/external/fever/wiki-pages.zip --distractors 20000 --seed 13 \
+    --out data/external/fever/dev_closed_corpus.jsonl
+```
+
+The zip contains macOS `__MACOSX/._*` entries that are not JSON; the subset script skips them. Report the closed-corpus setting next to any numbers.
 
 ## LIAR
 

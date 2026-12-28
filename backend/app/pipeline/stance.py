@@ -210,6 +210,11 @@ def assess_claim(claim: str, candidates: list[PassageCandidate], top_k: int, cor
         limitations.append("Some evidence comes from MOCK search fixtures, not a live web search.")
     if shown and not all(j.candidate.has_date for j in shown):
         limitations.append("Publication date is unknown for some sources; evidence may be outdated.")
+    if stance == "REFUTES":
+        limitations.append(
+            "Automatic contradiction detection is error-prone (on the FEVER dev benchmark about half of "
+            "'contradicted' results were wrong); read the passage before relying on it."
+        )
     if stance == "MIXED":
         limitations.append("Sources disagree; ProofCheck does not decide which source is right.")
     if stance == "INSUFFICIENT":

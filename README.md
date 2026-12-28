@@ -34,7 +34,9 @@ On startup the backend runs the Alembic migrations against Postgres and loads th
 
 The opinion sentence ("most beautiful monument") and the question are skipped, because they are not checkable claims.
 
-If Docker Desktop hangs on bind mounts from your drive: this setup uses none. Code and data are copied into the images, so rebuild with `docker compose up --build` after you change them.
+Everything runs as one Compose project named `proofcheck` (containers `proofcheck-db-1`, `proofcheck-backend-1`, `proofcheck-frontend-1`, one network and one volume). It uses no bind mounts, because they can hang on some Docker Desktop drive setups. Code and sample data are copied into the images, so rebuild with `docker compose up --build` after changes. Downloaded datasets in `data/external/` are excluded from the images.
+
+Stop with `docker compose down`; add `-v` to also delete the database volume.
 
 ## Running without Docker
 
@@ -60,9 +62,8 @@ npm run dev                     # proxies /api to http://localhost:8000
 ## Tests
 
 ```bash
-# backend (80 tests), inside the image
-docker build -t proofcheck-backend -f backend/Dockerfile .
-docker run --rm proofcheck-backend python -m pytest -p no:cacheprovider
+# backend tests, as a one-off container in the same Compose project (removed afterwards)
+docker compose run --rm --no-deps backend python -m pytest -p no:cacheprovider
 # or locally: cd backend && pytest
 
 # frontend (8 tests) + type check + production build
@@ -90,7 +91,7 @@ Optional language model: set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in
 
 ## Datasets
 
-See [docs/datasets.md](docs/datasets.md). Commands, run from `backend/` (or prefix with `docker compose exec backend`):
+See [docs/datasets.md](docs/datasets.md). Commands, run from `backend/` (or prefix with `docker compose exec backend`; inside the container the bundled samples are under `/data/samples/...`):
 
 ```bash
 python -m scripts.import_data fever-wiki   /path/to/wiki-pages/wiki-001.jsonl
@@ -113,12 +114,20 @@ python -m scripts.benchmark_fever \
   --out ../docs/benchmark_results/fever_sample.md
 ```
 
-The only results run so far are on the 18-claim **synthetic** FEVER-format sample: [docs/benchmark_results/fever_sample.md](docs/benchmark_results/fever_sample.md) (stance macro-F1 0.782, correct abstention on all 4 NEI claims, over-abstention on 4 of 14 verifiable claims). The sample is tiny, its pages are fictional, and it was written alongside the rules, so it is **not** a held-out estimate of real FEVER performance. No results on the real FEVER dataset have been produced yet. Use [docs/evaluation_report_template.md](docs/evaluation_report_template.md) to report a real run.
+Results produced so far (full numbers in [docs/evaluation_report.md](docs/evaluation_report.md)):
+
+| Run | Claims | Retrieval | Stance macro-F1 | Notes |
+|---|---|---|---|---|
+| **FEVER shared_task_dev**, closed corpus (gold pages + 20k random distractors) | 19,998 | sentence Recall@5 0.730, MRR 0.606 | **0.442** | held-out; SUPPORTS precision 0.76, REFUTES precision 0.49; abstains on 61% of verifiable claims |
+| Synthetic FEVER-format sample | 18 | Recall@5 1.0 | 0.933 | rules were developed alongside it, so not meaningful |
+
+The local rule-based pipeline is a transparent baseline, not a competitive FEVER system. Its "supported" results are fairly precise, but its "contradicted" results are wrong about half the time, so the UI warns about that on every contradicted claim. To reproduce the FEVER run, see [docs/datasets.md](docs/datasets.md) (download, then `scripts/fever_subset.py`, then `scripts/benchmark_fever.py`).
 
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md): pipeline, provider interfaces, data model, abstention policy
 - [docs/datasets.md](docs/datasets.md): FEVER and LIAR schemas, licences, provenance
+- [docs/evaluation_report.md](docs/evaluation_report.md): FEVER dev results and error analysis
 - [docs/evaluation_report_template.md](docs/evaluation_report_template.md)
 - [docs/limitations.md](docs/limitations.md): known limitations and risks
 

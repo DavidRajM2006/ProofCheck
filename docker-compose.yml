@@ -1,3 +1,7 @@
+# Fixed project name so containers, network and volume are grouped as "proofcheck"
+# (otherwise Compose derives it from the folder name).
+name: proofcheck
+
 services:
   db:
     image: postgres:16-alpine

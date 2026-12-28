@@ -26,7 +26,10 @@ from app.db.models import BenchmarkClaim
 from app.ingest.corpus import SourceInput, store_source
 
 FEVER_LABELS = {"SUPPORTS", "REFUTES", "NOT ENOUGH INFO"}
-DEFAULT_LICENCE = "CC BY-SA 3.0 (FEVER / Wikipedia 2017 dump) - verify against the release you downloaded"
+DEFAULT_LICENCE = (
+    "Wikipedia licence terms of the source pages, else CC BY-SA 3.0 (per FEVER license.html); "
+    "verify against the release you downloaded"
+)
 
 _PTB = {"-LRB-": "(", "-RRB-": ")", "-LSB-": "[", "-RSB-": "]", "-LCB-": "{", "-RCB-": "}", "-COLON-": ":"}
 

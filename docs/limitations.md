@@ -11,7 +11,7 @@
 
 - **Lexical matching.** BM25 and term-overlap rules miss paraphrases and synonyms ("finished" vs "completed"), and they don't understand implication, sarcasm, hedging, time ("currently", "last year") or missing context.
 - **Contradiction detection is narrow.** It covers negation, figures, a fixed antonym list and single-name substitution. Claims that are false in other ways (e.g. "main industry is tourism" vs "shipbuilding") usually come out INSUFFICIENT, not REFUTES. This is deliberate: when no rule fires, the system abstains rather than guesses.
-- **Coreference.** Names are taken from the surrounding passage, but FEVER-style single-sentence passages that rely on the *page title* for their subject ("Kerrow was born in Marsk" on the Ana Kerrow page) are not matched to "Ana Kerrow". This causes most of the over-abstention on the synthetic FEVER sample.
+- **Coreference.** Names may come from the surrounding passage and from the source title (so "Kerrow was born in Marsk" on the *Ana Kerrow* page matches "Ana Kerrow"). Pronouns are not otherwise resolved, and what is said about the subject must appear in the quoted sentence.
 - **Numbers.** Numbers are compared as strings (after comma removal). "8,849 m" vs "8,848.86 m", unit conversions and ranges are not reconciled, and number words ("two") are not normalised.
 - **Claim extraction (local rules).** It uses sentence splitting with simple compound splitting and pronoun substitution. It can over-split, under-split, or keep claims that need context. Users should review the claims, which is why the UI asks them to.
 - **Source independence** is counted by domain + title. Syndicated copies on different domains would be counted twice.
@@ -33,5 +33,8 @@
 
 ## Evaluation status
 
-- The only benchmark numbers produced so far come from the 18-claim synthetic FEVER-format sample (`docs/benchmark_results/fever_sample.md`). The rules were developed alongside it, so it is not held-out, and it says nothing about real-world accuracy.
-- Claim-extraction quality and citation correctness have not been rated by humans yet; see `docs/evaluation_report_template.md`.
+- On FEVER dev (19,998 claims, closed corpus, held-out), stance macro-F1 is 0.442. SUPPORTS precision is 0.76, but REFUTES precision is only 0.49, and the system abstains on 61% of verifiable claims. See `docs/evaluation_report.md` for numbers and error analysis.
+- The main false-contradiction causes are numbers compared without knowing what they measure, the single-name substitution rule, and antonyms in comparatives. Every REFUTES result therefore carries a warning in its limitations.
+- The closed-corpus setting makes retrieval easier than real use. Open-corpus and real-world performance will be lower.
+- FEVER claims are Wikipedia-derived and do not represent real-world misinformation.
+- Claim-extraction quality and citation correctness have not been rated by people yet; see `docs/evaluation_report_template.md`.
